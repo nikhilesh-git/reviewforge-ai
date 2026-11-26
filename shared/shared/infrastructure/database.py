@@ -57,19 +57,22 @@ def init_database(database_url: str, *, echo: bool = False) -> None:
         logger.warning("Database already initialized — skipping re-initialization")
         return
 
-    logger.info("Initializing database connection pool", extra={"url": _redact_url(database_url)})
+    logger.info(
+        "Initializing database connection pool",
+        extra={"url": _redact_url(database_url)},
+    )
 
     _engine = create_async_engine(
         database_url,
         echo=echo,
         pool_size=10,
         max_overflow=20,
-        pool_pre_ping=True,          # Reconnect on stale connections
-        pool_recycle=3600,           # Recycle connections after 1 hour
+        pool_pre_ping=True,  # Reconnect on stale connections
+        pool_recycle=3600,  # Recycle connections after 1 hour
         connect_args={
             "server_settings": {
                 "application_name": "pr_reviewer",
-                "jit": "off",        # Disable JIT for short-lived queries
+                "jit": "off",  # Disable JIT for short-lived queries
             }
         },
     )
@@ -77,7 +80,7 @@ def init_database(database_url: str, *, echo: bool = False) -> None:
     _async_session_factory = async_sessionmaker(
         bind=_engine,
         class_=AsyncSession,
-        expire_on_commit=False,      # Critical for async — prevents implicit I/O
+        expire_on_commit=False,  # Critical for async — prevents implicit I/O
         autoflush=True,
         autocommit=False,
     )
@@ -155,12 +158,14 @@ def _redact_url(url: str) -> str:
     """Redact password from database URL for safe logging."""
     try:
         from urllib.parse import urlparse, urlunparse
+
         parsed = urlparse(url)
         if parsed.password:
             redacted = parsed._replace(
                 netloc=f"{parsed.username}:***@{parsed.hostname}:{parsed.port}"
             )
             return urlunparse(redacted)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception:
+        # Never fall back to the raw URL here: it may contain the password.
+        return "<unparseable-url-redacted>"
     return url

@@ -106,8 +106,8 @@ def _add_service_name(service_name: str) -> Any:
     """Structlog processor that injects the service name into every log entry."""
 
     def processor(
-        logger: Any,  # noqa: ANN401
-        method: str,
+        _logger: Any,
+        _method: str,
         event_dict: dict[str, Any],
     ) -> dict[str, Any]:
         event_dict["service"] = service_name

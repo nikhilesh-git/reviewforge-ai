@@ -28,7 +28,7 @@ GATEWAY_WEBHOOK_REQUESTS_TOTAL = Counter(
     "gateway_webhook_requests_total",
     "Total number of GitHub webhook requests received",
     ["event_type", "action", "status"],
-    # status: accepted | rejected_hmac | rejected_event_type | error
+    # Label values for status → accepted | rejected_hmac | rejected_event_type | error
 )
 
 GATEWAY_WEBHOOK_DURATION_SECONDS = Histogram(
@@ -64,8 +64,8 @@ WORKER_REVIEW_JOBS_TOTAL = Counter(
     "worker_review_jobs_total",
     "Total PR review jobs started",
     ["action", "status"],
-    # action: opened|synchronize|reopened
-    # status: completed|failed|cancelled
+    # Label values for action → opened|synchronize|reopened
+    # Label values for status → completed|failed|cancelled
 )
 
 WORKER_AGENT_DURATION_SECONDS = Histogram(
@@ -91,7 +91,7 @@ WORKER_LLM_REQUESTS_TOTAL = Counter(
     "worker_llm_requests_total",
     "Total LLM API requests made",
     ["agent_type", "model", "status"],
-    # status: success | error | timeout
+    # Label values for status → success | error | timeout
 )
 
 WORKER_QUEUE_DEPTH = Gauge(
@@ -116,7 +116,7 @@ REVIEWER_COMMENTS_POSTED_TOTAL = Counter(
     "reviewer_comments_posted_total",
     "Total GitHub PR review comments posted",
     ["status"],
-    # status: success | github_api_error | rate_limited
+    # Label values for status → success | github_api_error | rate_limited
 )
 
 REVIEWER_REVIEWS_CREATED_TOTAL = Counter(
@@ -164,5 +164,5 @@ DB_POOL_CONNECTIONS = Gauge(
     "db_pool_connections",
     "Current database connection pool statistics",
     ["state"],
-    # state: active | idle | overflow
+    # Label values for state → active | idle | overflow
 )

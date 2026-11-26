@@ -6,8 +6,8 @@ It extracts conventions from the diff and stores them in Qdrant.
 
 from __future__ import annotations
 
-import logging
-import uuid
+from collections.abc import Coroutine
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import structlog
 from celery import Task
@@ -15,10 +15,15 @@ from celery import Task
 from .celery_app import celery_app
 from .config import get_settings
 
+if TYPE_CHECKING:
+    from shared.domain.events import PRLearnRequestedEvent
+
+T = TypeVar("T")
+
 logger = structlog.get_logger(__name__)
 
 
-def _run_async(coro):
+def _run_async(coro: Coroutine[Any, Any, T]) -> T:
     """Run an async coroutine on this process's persistent event loop.
 
     A new loop per task breaks pooled async connections (they are bound to
@@ -58,9 +63,7 @@ def learn_from_pr(self: Task, event_data: dict) -> dict:
     log.info("Starting learn_from_pr task")
 
     try:
-        result = _run_async(
-            _learn(event=event, log=log)
-        )
+        result = _run_async(_learn(event=event, log=log))
 
         log.info(
             "Learning task completed",
@@ -73,7 +76,7 @@ def learn_from_pr(self: Task, event_data: dict) -> dict:
 
         if self.request.retries < self.max_retries:
             log.warning("Retrying learn_from_pr", retry=self.request.retries + 1)
-            raise self.retry(exc=exc)
+            raise self.retry(exc=exc) from exc
 
         return {
             "status": "failed",
@@ -84,12 +87,8 @@ def learn_from_pr(self: Task, event_data: dict) -> dict:
         }
 
 
-async def _learn(*, event, log) -> dict:
+async def _learn(*, event: PRLearnRequestedEvent, log: Any) -> dict:
     """Async implementation of the learning pipeline."""
-    from datetime import datetime, timezone
-
-    from langchain_openai import OpenAIEmbeddings
-
     from shared.domain.models import RepositoryConvention, RepositoryRef
 
     from .convention_extractor import ConventionExtractor
@@ -97,7 +96,6 @@ async def _learn(*, event, log) -> dict:
     from .qdrant_store import ConventionVectorStore
 
     settings = get_settings()
-    UTC = timezone.utc
 
     # Initialize dependencies
     extractor = ConventionExtractor(
@@ -117,7 +115,6 @@ async def _learn(*, event, log) -> dict:
         collection_name=settings.qdrant_collection_name,
         embedding_dim=settings.qdrant_embedding_dim,
     )
-
 
     # Ensure Qdrant collection exists
     await qdrant_store.ensure_collection()

@@ -16,10 +16,12 @@ from enum import Enum, auto
 if sys.version_info >= (3, 11):
     from enum import StrEnum
 else:
+
     class StrEnum(str, Enum):  # type: ignore[no-redef]
         """Backport of StrEnum for Python <3.11."""
+
         @staticmethod
-        def _generate_next_value_(name: str, *args: object) -> str:  # noqa: ANN002
+        def _generate_next_value_(name: str, *_args: object) -> str:
             return name.lower()
 
 
@@ -131,7 +133,9 @@ class OWASPCategory(StrEnum):
     A04_INSECURE_DESIGN = "A04:2021 – Insecure Design"
     A05_SECURITY_MISCONFIGURATION = "A05:2021 – Security Misconfiguration"
     A06_VULNERABLE_COMPONENTS = "A06:2021 – Vulnerable and Outdated Components"
-    A07_IDENTIFICATION_FAILURES = "A07:2021 – Identification and Authentication Failures"
+    A07_IDENTIFICATION_FAILURES = (
+        "A07:2021 – Identification and Authentication Failures"
+    )
     A08_INTEGRITY_FAILURES = "A08:2021 – Software and Data Integrity Failures"
     A09_LOGGING_FAILURES = "A09:2021 – Security Logging and Monitoring Failures"
     A10_SSRF = "A10:2021 – Server-Side Request Forgery"

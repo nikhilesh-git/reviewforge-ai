@@ -17,25 +17,21 @@ Response times must be fast (< 100ms) — health checks run every 30s.
 
 from __future__ import annotations
 
-import platform
 import time
 from datetime import datetime, timezone
 
-UTC = timezone.utc
-from typing import Any
-
 import structlog
-from fastapi import APIRouter, Depends, Response, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from shared.infrastructure.database import get_engine
 from shared.infrastructure.redis_client import ping_redis
 
-from ..core.config import Settings, get_settings
 from ..core.dependencies import SettingsDep
+
+UTC = timezone.utc
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(tags=["Health & Monitoring"])

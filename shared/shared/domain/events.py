@@ -13,15 +13,15 @@ Stream architecture:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
-UTC = timezone.utc
-from typing import Literal
 import uuid
+from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from shared.domain.enums import PRAction
+
+UTC = timezone.utc
 
 
 class StreamMessage(BaseModel):
@@ -78,14 +78,13 @@ class PRReviewRequestedEvent(StreamMessage):
         Redis Streams store all values as byte strings — nested JSON
         is serialized as a single "data" field to keep it simple.
         """
-        import json
         return {"data": self.model_dump_json(), "event_type": self.event_type}
 
     @classmethod
-    def from_redis_dict(cls, raw: dict[bytes | str, bytes | str]) -> "PRReviewRequestedEvent":
+    def from_redis_dict(
+        cls, raw: dict[bytes | str, bytes | str]
+    ) -> PRReviewRequestedEvent:
         """Deserialize from Redis XREAD output."""
-        import json
-
         # Redis returns bytes keys/values unless decode_responses=True
         decoded = {
             (k.decode() if isinstance(k, bytes) else k): (

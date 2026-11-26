@@ -27,6 +27,7 @@ class ReviewerSettings(BaseSettings):
     @field_validator("log_level")
     @classmethod
     def validate_log_level(cls, v: str) -> str:
+        """Ensure log level is a valid Python logging level."""
         valid = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
         if v.upper() not in valid:
             msg = f"Invalid log level: {v!r}. Must be one of {valid}"
@@ -43,6 +44,7 @@ class ReviewerSettings(BaseSettings):
     @computed_field  # type: ignore[misc]
     @property
     def database_url(self) -> str:
+        """Async PostgreSQL DSN built from the individual settings."""
         return (
             f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
@@ -77,6 +79,7 @@ class ReviewerSettings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
+        """True when running in the production environment."""
         return self.app_env.lower() == "production"
 
 

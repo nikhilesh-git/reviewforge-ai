@@ -8,7 +8,6 @@ Prometheus text exposition format via ``prometheus_client.generate_latest()``.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 from typing import Any
 
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -96,7 +95,7 @@ class RequestTimer:
         self._start: float = 0.0
         self.elapsed: float = 0.0
 
-    def __enter__(self) -> "RequestTimer":
+    def __enter__(self) -> RequestTimer:
         self._start = time.perf_counter()
         return self
 

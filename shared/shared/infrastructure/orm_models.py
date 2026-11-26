@@ -25,7 +25,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -136,7 +135,7 @@ class PREventRecord(Base):
     )
 
     # Relationship to review job (one event → one job)
-    review_job: Mapped["ReviewJobRecord | None"] = relationship(
+    review_job: Mapped[ReviewJobRecord | None] = relationship(
         "ReviewJobRecord",
         back_populates="pr_event",
         lazy="selectin",
@@ -256,7 +255,7 @@ class ReviewJobRecord(Base):
     )
 
     # Relationship
-    pr_event: Mapped["PREventRecord"] = relationship(
+    pr_event: Mapped[PREventRecord] = relationship(
         "PREventRecord",
         back_populates="review_job",
         lazy="selectin",

@@ -6,9 +6,10 @@ from the worker and posts them as GitHub PR review comments.
 
 from __future__ import annotations
 
-import logging
 import uuid
-from datetime import datetime, timezone
+from collections.abc import Coroutine
+from datetime import timezone
+from typing import Any, TypeVar
 
 import structlog
 from celery import Task
@@ -17,10 +18,11 @@ from .celery_app import celery_app
 from .config import get_settings
 
 UTC = timezone.utc
+T = TypeVar("T")
 logger = structlog.get_logger(__name__)
 
 
-def _run_async(coro):
+def _run_async(coro: Coroutine[Any, Any, T]) -> T:
     """Run an async coroutine on this process's persistent event loop.
 
     A new loop per task breaks pooled async connections (they are bound to
@@ -79,7 +81,7 @@ def post_review_comments(self: Task, payload: dict) -> dict:
                 "Retrying post_review_comments task",
                 retry=self.request.retries + 1,
             )
-            raise self.retry(exc=exc)
+            raise self.retry(exc=exc) from exc
 
         return {
             "status": "failed",
@@ -89,13 +91,14 @@ def post_review_comments(self: Task, payload: dict) -> dict:
         }
 
 
-async def _post_comments(*, payload: dict, log) -> dict:
+async def _post_comments(*, payload: dict, log: Any) -> dict:
     """Async implementation of the comment posting pipeline."""
-    from shared.domain.models import AgentResult, ReviewFinding
+    from sqlalchemy import update
+
     from shared.domain.enums import Severity
+    from shared.domain.models import AgentResult, ReviewFinding
     from shared.infrastructure.database import get_db_session
     from shared.infrastructure.orm_models import ReviewJobRecord
-    from sqlalchemy import update
 
     from .comment_formatter import format_finding_comment, format_review_summary
     from .github_publisher import create_github_publisher
@@ -104,12 +107,10 @@ async def _post_comments(*, payload: dict, log) -> dict:
 
     # Parse domain objects from the serialized payload
     agent_results = [
-        AgentResult.model_validate(r)
-        for r in payload.get("agent_results", [])
+        AgentResult.model_validate(r) for r in payload.get("agent_results", [])
     ]
     merged_findings = [
-        ReviewFinding.model_validate(f)
-        for f in payload.get("merged_findings", [])
+        ReviewFinding.model_validate(f) for f in payload.get("merged_findings", [])
     ]
 
     job_id = payload.get("job_id")
@@ -126,15 +127,16 @@ async def _post_comments(*, payload: dict, log) -> dict:
         Severity.INFO: 4,
     }
     min_sev = settings.min_severity_to_post.lower()
-    min_sev_value = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}.get(min_sev, 3)
+    min_sev_value = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}.get(
+        min_sev, 3
+    )
 
     filtered_findings = [
-        f for f in merged_findings
-        if severity_order.get(f.severity, 4) <= min_sev_value
+        f for f in merged_findings if severity_order.get(f.severity, 4) <= min_sev_value
     ]
 
     # Cap at max_inline_comments
-    inline_findings = filtered_findings[:settings.max_inline_comments]
+    inline_findings = filtered_findings[: settings.max_inline_comments]
 
     log.info(
         "Formatting comments",
@@ -156,12 +158,14 @@ async def _post_comments(*, payload: dict, log) -> dict:
     for finding in inline_findings:
         formatted = format_finding_comment(finding)
         if formatted.is_inline:
-            inline_comments.append({
-                "path": formatted.path,
-                "line": formatted.line,
-                "side": formatted.side,
-                "body": formatted.body,
-            })
+            inline_comments.append(
+                {
+                    "path": formatted.path,
+                    "line": formatted.line,
+                    "side": formatted.side,
+                    "body": formatted.body,
+                }
+            )
         # PR-level findings are already captured in the summary
 
     # Create the GitHub publisher
@@ -189,7 +193,9 @@ async def _post_comments(*, payload: dict, log) -> dict:
                     )
                 )
         except Exception as exc:
-            log.warning("Failed to update review job with GitHub review ID", error=str(exc))
+            log.warning(
+                "Failed to update review job with GitHub review ID", error=str(exc)
+            )
 
     return {
         "status": "completed",

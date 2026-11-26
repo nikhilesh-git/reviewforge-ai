@@ -2,7 +2,7 @@
 # https://docs.astral.sh/ruff/
 
 line-length = 88
-target-version = "py313"
+target-version = "py310"  # must match requires-python (>=3.10)
 indent-width = 4
 
 [lint]
@@ -55,11 +55,30 @@ ignore = [
     "FBT001", # Boolean positional args — acceptable in some patterns
     "FBT002", # Boolean default args
     "PLR0913",# Too many arguments (agents have many params)
+    # ── Relaxed so CI reflects real problems, not noise ──────────────────────
+    "TCH",    # Moving imports under TYPE_CHECKING breaks Pydantic/FastAPI/
+              # SQLAlchemy, which resolve annotations at RUNTIME.
+    "ANN401", # `Any` is legitimate for LangGraph state and third-party clients
+    "PLR2004",# Magic values: HTTP status codes / thresholds read clearly inline
+    "RUF001", # Intentional Unicode (– dashes, emoji) in user-facing strings
+    "RUF002",
+    "RUF003",
+    "TRY300", # try/else style preference
+    "TRY400", # We log expected failures without stack traces on purpose
+    "D105",   # Docstrings on __repr__ etc. add nothing
+    "ISC001", # Conflicts with the formatter
+    "COM812", # Conflicts with the formatter
+    "E501",   # Line length is enforced by Black; leftovers are long strings
 ]
 
 [lint.per-file-ignores]
-"tests/**/*.py" = [
+# "**/" prefix: tests live in services/<svc>/tests/, which the old
+# "tests/**/*.py" pattern (repo-root tests/ only) never matched.
+"**/tests/**/*.py" = [
     "S101",    # assert is fine in tests
+    "S105",    # dummy secrets in fixtures
+    "S106",
+    "E402",    # sys.path setup before imports
     "ANN",     # annotations not required in tests
     "D",       # docstrings not required in tests
     "PLR2004", # magic values in tests

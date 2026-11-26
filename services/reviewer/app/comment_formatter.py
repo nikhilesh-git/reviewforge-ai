@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from shared.domain.enums import AgentType, Severity
 from shared.domain.models import AgentResult, ReviewFinding
 
-
 # ─── Severity Badge Rendering ─────────────────────────────────────────────────
 
 _SEVERITY_BADGE = {
@@ -76,7 +75,9 @@ def format_finding_comment(finding: ReviewFinding) -> FormattedComment:
     Returns:
         A ``FormattedComment`` with rendered markdown body.
     """
-    severity_badge = _SEVERITY_BADGE.get(finding.severity, f"**{finding.severity.upper()}**")
+    severity_badge = _SEVERITY_BADGE.get(
+        finding.severity, f"**{finding.severity.upper()}**"
+    )
     agent_emoji = _AGENT_EMOJI.get(finding.agent_type, "🤖")
     agent_label = _AGENT_LABEL.get(finding.agent_type, finding.agent_type.value)
 
@@ -106,16 +107,16 @@ def format_finding_comment(finding: ReviewFinding) -> FormattedComment:
     # Tags (show cross-agent references)
     cross_refs = [t for t in finding.tags if t.startswith("also:")]
     if cross_refs:
-        other_agents = [t.replace("also:", "").replace("_", " ").title() for t in cross_refs]
+        other_agents = [
+            t.replace("also:", "").replace("_", " ").title() for t in cross_refs
+        ]
         lines.append("")
         lines.append(f"*Also flagged by: {', '.join(other_agents)}*")
 
     # Footer
     confidence_pct = int(finding.confidence * 100)
     lines.append("")
-    lines.append(
-        f"---\n*{agent_emoji} {agent_label} · Confidence: {confidence_pct}%*"
-    )
+    lines.append(f"---\n*{agent_emoji} {agent_label} · Confidence: {confidence_pct}%*")
 
     body = "\n".join(lines)
 
@@ -136,8 +137,8 @@ def format_review_summary(
     agent_results: list[AgentResult],
     merged_findings: list[ReviewFinding],
     *,
-    repo_full_name: str,
-    pr_number: int,
+    repo_full_name: str,  # noqa: ARG001 — kept for callers / future links
+    pr_number: int,  # noqa: ARG001
 ) -> tuple[str, str]:
     """Format the overall PR review summary comment.
 
@@ -190,7 +191,13 @@ def format_review_summary(
         lines.append("")
         lines.append("| Severity | Count |")
         lines.append("|----------|-------|")
-        for sev in (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO):
+        for sev in (
+            Severity.CRITICAL,
+            Severity.HIGH,
+            Severity.MEDIUM,
+            Severity.LOW,
+            Severity.INFO,
+        ):
             count = severity_counts.get(sev, 0)
             if count > 0:
                 badge = _SEVERITY_BADGE.get(sev, sev.value)

@@ -50,7 +50,7 @@ celery_app = create_celery_app()
 
 
 @worker_process_init.connect
-def on_worker_process_init(**kwargs: object) -> None:
+def on_worker_process_init(**_kwargs: object) -> None:
     """Initialize per-process resources in each learner pool child."""
     from shared.infrastructure.async_runner import reset_process_loop
 

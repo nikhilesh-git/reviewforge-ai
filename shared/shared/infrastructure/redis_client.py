@@ -12,9 +12,6 @@ Design decisions:
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
-from typing import Any
 
 import redis.asyncio as aioredis
 from redis.asyncio import Redis
@@ -40,12 +37,14 @@ def init_redis(redis_url: str, *, max_connections: int = 50) -> None:
         logger.warning("Redis already initialized — skipping re-initialization")
         return
 
-    logger.info("Initializing Redis connection pool", extra={"url": _redact_url(redis_url)})
+    logger.info(
+        "Initializing Redis connection pool", extra={"url": _redact_url(redis_url)}
+    )
 
     _redis_pool = ConnectionPool.from_url(
         redis_url,
         max_connections=max_connections,
-        decode_responses=True,       # Return str instead of bytes
+        decode_responses=True,  # Return str instead of bytes
         socket_connect_timeout=5,
         socket_timeout=10,
         retry_on_timeout=True,
@@ -118,7 +117,11 @@ async def stream_publish(
     )
     logger.debug(
         "Published to stream",
-        extra={"stream": stream_name, "entry_id": entry_id, "fields": list(fields.keys())},
+        extra={
+            "stream": stream_name,
+            "entry_id": entry_id,
+            "fields": list(fields.keys()),
+        },
     )
     return entry_id
 
@@ -145,7 +148,7 @@ async def ensure_consumer_group(
         await client.xgroup_create(
             stream_name,
             group_name,
-            id="0",      # Include entries published before the group existed
+            id="0",  # Include entries published before the group existed
             mkstream=True,
         )
         logger.info(
@@ -227,12 +230,14 @@ def _redact_url(url: str) -> str:
     """Redact password from Redis URL for safe logging."""
     try:
         from urllib.parse import urlparse, urlunparse
+
         parsed = urlparse(url)
         if parsed.password:
             redacted = parsed._replace(
                 netloc=f"{parsed.username}:***@{parsed.hostname}:{parsed.port}"
             )
             return urlunparse(redacted)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception:
+        # Never fall back to the raw URL here: it may contain the password.
+        return "<unparseable-url-redacted>"
     return url

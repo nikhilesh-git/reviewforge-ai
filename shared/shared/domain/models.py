@@ -14,11 +14,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-
-UTC = timezone.utc  # datetime.UTC was added in Python 3.11; this is the 3.10-compat alias
 from typing import Any
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from shared.domain.enums import (
     AgentType,
@@ -29,6 +34,8 @@ from shared.domain.enums import (
     Severity,
 )
 
+UTC = timezone.utc  # datetime.UTC needs Python 3.11+; keep 3.10 compat
+
 
 # ─── Value Objects (immutable) ───────────────────────────────────────────────
 
@@ -38,7 +45,9 @@ class RepositoryRef(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    owner: str = Field(..., min_length=1, max_length=100, description="GitHub org or user")
+    owner: str = Field(
+        ..., min_length=1, max_length=100, description="GitHub org or user"
+    )
     name: str = Field(..., min_length=1, max_length=100, description="Repository name")
 
     @property
@@ -47,10 +56,10 @@ class RepositoryRef(BaseModel):
         return f"{self.owner}/{self.name}"
 
     @classmethod
-    def from_full_name(cls, full_name: str) -> "RepositoryRef":
+    def from_full_name(cls, full_name: str) -> RepositoryRef:
         """Parse 'owner/repo' string into a RepositoryRef."""
         parts = full_name.split("/", 1)
-        if len(parts) != 2:  # noqa: PLR2004
+        if len(parts) != 2:
             msg = f"Invalid repository full_name: {full_name!r}. Expected 'owner/repo'."
             raise ValueError(msg)
         return cls(owner=parts[0], name=parts[1])
@@ -65,7 +74,9 @@ class CommitRef(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     sha: str = Field(..., min_length=40, max_length=40, description="Full 40-char SHA")
-    ref: str | None = Field(None, description="Branch or tag ref (e.g. refs/heads/main)")
+    ref: str | None = Field(
+        None, description="Branch or tag ref (e.g. refs/heads/main)"
+    )
 
     @field_validator("sha")
     @classmethod
@@ -157,16 +168,24 @@ class CodeLocation(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    file_path: str = Field(..., min_length=1, description="Relative path within the repository")
+    file_path: str = Field(
+        ..., min_length=1, description="Relative path within the repository"
+    )
     line_start: int = Field(..., gt=0, description="1-indexed start line")
-    line_end: int | None = Field(None, description="1-indexed end line (None = single line)")
-    side: str = Field(default="RIGHT", pattern="^(LEFT|RIGHT)$", description="Diff side")
+    line_end: int | None = Field(
+        None, description="1-indexed end line (None = single line)"
+    )
+    side: str = Field(
+        default="RIGHT", pattern="^(LEFT|RIGHT)$", description="Diff side"
+    )
 
     @model_validator(mode="after")
-    def validate_line_range(self) -> "CodeLocation":
+    def validate_line_range(self) -> CodeLocation:
         """Ensure line_end >= line_start when provided."""
         if self.line_end is not None and self.line_end < self.line_start:
-            msg = f"line_end ({self.line_end}) must be >= line_start ({self.line_start})"
+            msg = (
+                f"line_end ({self.line_end}) must be >= line_start ({self.line_start})"
+            )
             raise ValueError(msg)
         return self
 
@@ -188,7 +207,9 @@ class ReviewFinding(BaseModel):
         None,
         description="Code location (None for PR-level findings without a specific line)",
     )
-    title: str = Field(..., min_length=1, max_length=200, description="Short finding title")
+    title: str = Field(
+        ..., min_length=1, max_length=200, description="Short finding title"
+    )
     description: str = Field(
         ..., min_length=10, description="Detailed explanation of the issue"
     )
@@ -211,7 +232,9 @@ class ReviewFinding(BaseModel):
         le=1.0,
         description="Agent confidence in this finding (0.0–1.0)",
     )
-    tags: list[str] = Field(default_factory=list, description="Freeform categorization tags")
+    tags: list[str] = Field(
+        default_factory=list, description="Freeform categorization tags"
+    )
 
     @property
     def fingerprint(self) -> str:
@@ -241,8 +264,12 @@ class AgentResult(BaseModel):
     findings: list[ReviewFinding] = Field(default_factory=list)
     summary: str = Field(..., description="Agent's overall summary of this review area")
     tokens_used: int = Field(default=0, ge=0)
-    latency_ms: float = Field(default=0.0, ge=0.0, description="Wall-clock agent latency")
-    model_used: str = Field(..., description="LLM model identifier that produced this result")
+    latency_ms: float = Field(
+        default=0.0, ge=0.0, description="Wall-clock agent latency"
+    )
+    model_used: str = Field(
+        ..., description="LLM model identifier that produced this result"
+    )
     error: str | None = Field(
         None, description="Error message if agent failed (findings may be partial)"
     )
@@ -268,7 +295,9 @@ class ReviewJobCreate(BaseModel):
     """Input model for creating a new review job."""
 
     pr_event: PREvent
-    priority: int = Field(default=5, ge=1, le=10, description="Job priority (1=low, 10=high)")
+    priority: int = Field(
+        default=5, ge=1, le=10, description="Job priority (1=low, 10=high)"
+    )
 
 
 class ReviewJob(BaseModel):
@@ -334,8 +363,12 @@ class RepositoryConvention(BaseModel):
         min_length=20,
         description="Human-readable description of the convention",
     )
-    example_code: str | None = Field(None, description="Code snippet illustrating the convention")
-    source_pr_number: int | None = Field(None, description="PR from which this was extracted")
+    example_code: str | None = Field(
+        None, description="Code snippet illustrating the convention"
+    )
+    source_pr_number: int | None = Field(
+        None, description="PR from which this was extracted"
+    )
     occurrence_count: int = Field(
         default=1, ge=1, description="How many times this pattern has been observed"
     )
@@ -370,7 +403,9 @@ class WebhookEventRecord(BaseModel):
     repository_full_name: str | None = Field(None)
     pr_number: int | None = Field(None)
     head_sha: str | None = Field(None)
-    processing_status: EventProcessingStatus = Field(default=EventProcessingStatus.RECEIVED)
+    processing_status: EventProcessingStatus = Field(
+        default=EventProcessingStatus.RECEIVED
+    )
     raw_payload: dict[str, Any] = Field(default_factory=dict)
     received_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     processed_at: datetime | None = None

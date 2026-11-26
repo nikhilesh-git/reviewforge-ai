@@ -17,8 +17,6 @@ and writes to this shared state.
 
 from __future__ import annotations
 
-import asyncio
-import logging
 from typing import Any, TypedDict
 
 import structlog
@@ -297,12 +295,10 @@ async def _embed_text(embedding_client: Any, text: str) -> list[float] | None:
     """
     try:
         # embedding_client is a plain async callable: async def aembed_text(text) -> list[float]
-        result = await embedding_client(text)
-        return result
+        return await embedding_client(text)
     except Exception as exc:
         logger.warning("Embedding failed", error=str(exc))
         return None
-
 
 
 def build_review_graph(
@@ -341,7 +337,11 @@ def build_review_graph(
     )
     graph.add_node(
         "load_context",
-        partial(load_context_node, qdrant_store=qdrant_store, embedding_client=embedding_client),
+        partial(
+            load_context_node,
+            qdrant_store=qdrant_store,
+            embedding_client=embedding_client,
+        ),
     )
     graph.add_node(
         "static_analysis",
@@ -406,6 +406,7 @@ class ReviewOrchestrator:
         # Free local embeddings — uses sentence-transformers (all-MiniLM-L6-v2)
         # Runs on CPU, no API key needed, no cost.
         from .embeddings import aembed_text as _local_embed
+
         self._embedding_client = _local_embed
 
         # Agents
@@ -475,4 +476,6 @@ class ReviewOrchestrator:
 
         final_state: ReviewState = await self._graph.ainvoke(initial_state)
 
-        return final_state.get("agent_results", []), final_state.get("merged_findings", [])
+        return final_state.get("agent_results", []), final_state.get(
+            "merged_findings", []
+        )

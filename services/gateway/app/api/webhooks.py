@@ -22,18 +22,14 @@ Reference: https://docs.github.com/en/webhooks/using-webhooks/best-practices-for
 from __future__ import annotations
 
 import json
-import logging
 import uuid
 from datetime import datetime, timezone
-
-UTC = timezone.utc
 from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.domain.enums import PRAction
 from shared.domain.events import PRLearnRequestedEvent, PRReviewRequestedEvent
@@ -50,6 +46,8 @@ from ..core.metrics import (
 )
 from ..core.security import verify_github_signature
 from ..repositories.event_repository import DuplicateEventError, EventRepository
+
+UTC = timezone.utc
 
 logger = structlog.get_logger(__name__)
 
@@ -90,7 +88,9 @@ class WebhookIgnoredResponse(BaseModel):
     status_code=status.HTTP_202_ACCEPTED,
     response_model=WebhookAcceptedResponse,
     responses={
-        200: {"description": "Event received but ignored (non-reviewable action or event type)"},
+        200: {
+            "description": "Event received but ignored (non-reviewable action or event type)"
+        },
         401: {"description": "HMAC signature verification failed"},
         422: {"description": "Malformed webhook payload"},
         500: {"description": "Internal processing error"},
@@ -101,7 +101,7 @@ class WebhookIgnoredResponse(BaseModel):
         "and enqueues pull_request events for AI review."
     ),
 )
-async def receive_github_webhook(
+async def receive_github_webhook(  # noqa: PLR0915 — linear, documented 12-step pipeline
     request: Request,
     redis: RedisDep,
     db: DBSessionDep,
@@ -137,9 +137,13 @@ async def receive_github_webhook(
         raw_body = await request.body()
 
         # ── Step 2: Verify HMAC signature ────────────────────────────────────
-        if not verify_github_signature(raw_body, x_hub_signature_256, settings.github_webhook_secret):
+        if not verify_github_signature(
+            raw_body, x_hub_signature_256, settings.github_webhook_secret
+        ):
             record_hmac_failure()
-            record_webhook_received(event_type, "unknown", "rejected_hmac", timer.elapsed)
+            record_webhook_received(
+                event_type, "unknown", "rejected_hmac", timer.elapsed
+            )
             log.warning("Webhook rejected: HMAC signature invalid")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -162,7 +166,9 @@ async def receive_github_webhook(
 
         # ── Step 4: Filter event type ─────────────────────────────────────────
         if event_type not in _HANDLED_EVENT_TYPES:
-            record_webhook_received(event_type, action, "ignored_event_type", timer.elapsed)
+            record_webhook_received(
+                event_type, action, "ignored_event_type", timer.elapsed
+            )
             log.debug("Ignoring non-PR event")
             return JSONResponse(
                 status_code=status.HTTP_200_OK,
@@ -183,7 +189,9 @@ async def receive_github_webhook(
         pr_title: str = pr_data.get("title", "")
         pr_url: str = pr_data.get("html_url", "")
         author_login: str = sender_data.get("login", "unknown")
-        installation_id: int | None = installation_data.get("id") if installation_data else None
+        installation_id: int | None = (
+            installation_data.get("id") if installation_data else None
+        )
 
         head_data = pr_data.get("head", {})
         base_data = pr_data.get("base", {})

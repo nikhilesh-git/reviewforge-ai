@@ -21,16 +21,14 @@ import hmac
 import json
 from collections.abc import AsyncGenerator
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
-
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_db_session, get_redis
-
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 
 # ─── Settings fixture ─────────────────────────────────────────────────────────
 
@@ -68,7 +66,7 @@ def test_settings() -> Settings:
 # ─── Mock dependencies ────────────────────────────────────────────────────────
 
 
-@pytest.fixture
+@pytest.fixture()
 def mock_redis() -> AsyncMock:
     """Provide a mock Redis client that doesn't require a real Redis instance."""
     mock = AsyncMock()
@@ -79,7 +77,7 @@ def mock_redis() -> AsyncMock:
     return mock
 
 
-@pytest.fixture
+@pytest.fixture()
 def mock_db_session() -> AsyncMock:
     """Provide a mock database session that doesn't require a real PostgreSQL."""
     mock = AsyncMock()
@@ -90,11 +88,12 @@ def mock_db_session() -> AsyncMock:
     return mock
 
 
-@pytest.fixture
+@pytest.fixture()
 def mock_event_repo(mock_db_session: AsyncMock) -> MagicMock:
     """Provide a mock EventRepository."""
-    from app.repositories.event_repository import EventRepository
     from unittest.mock import create_autospec
+
+    from app.repositories.event_repository import EventRepository
 
     repo = create_autospec(EventRepository, instance=True)
     repo.save_received = AsyncMock(return_value=MagicMock(id="test-uuid"))
@@ -108,8 +107,10 @@ def mock_event_repo(mock_db_session: AsyncMock) -> MagicMock:
 # ─── App fixture ──────────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def app(test_settings: Settings, mock_redis: AsyncMock, mock_db_session: AsyncMock) -> FastAPI:
+@pytest.fixture()
+def app(
+    test_settings: Settings, mock_redis: AsyncMock, mock_db_session: AsyncMock
+) -> FastAPI:
     """Create a test FastAPI application with mocked dependencies.
 
     Overrides Redis and DB dependencies so tests never touch real infrastructure.
@@ -182,7 +183,7 @@ class HMACSigner:
         return raw, self.sign(raw)
 
 
-@pytest.fixture
+@pytest.fixture()
 def hmac_signer(test_settings: Settings) -> HMACSigner:
     """Provide an HMAC signer configured with the test webhook secret."""
     return HMACSigner(test_settings.github_webhook_secret)
@@ -191,7 +192,7 @@ def hmac_signer(test_settings: Settings) -> HMACSigner:
 # ─── Payload Factories ────────────────────────────────────────────────────────
 
 
-@pytest.fixture
+@pytest.fixture()
 def pr_opened_payload() -> dict[str, Any]:
     """Realistic GitHub pull_request opened webhook payload."""
     return {
@@ -237,7 +238,7 @@ def pr_opened_payload() -> dict[str, Any]:
     }
 
 
-@pytest.fixture
+@pytest.fixture()
 def pr_synchronize_payload(pr_opened_payload: dict[str, Any]) -> dict[str, Any]:
     """GitHub pull_request synchronize (new commit pushed) payload."""
     payload = dict(pr_opened_payload)
@@ -246,7 +247,7 @@ def pr_synchronize_payload(pr_opened_payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-@pytest.fixture
+@pytest.fixture()
 def pr_closed_not_merged_payload(pr_opened_payload: dict[str, Any]) -> dict[str, Any]:
     """GitHub pull_request closed (without merge) payload."""
     payload = dict(pr_opened_payload)
@@ -256,7 +257,7 @@ def pr_closed_not_merged_payload(pr_opened_payload: dict[str, Any]) -> dict[str,
     return payload
 
 
-@pytest.fixture
+@pytest.fixture()
 def pr_merged_payload(pr_opened_payload: dict[str, Any]) -> dict[str, Any]:
     """GitHub pull_request closed (merged) payload."""
     payload = dict(pr_opened_payload)

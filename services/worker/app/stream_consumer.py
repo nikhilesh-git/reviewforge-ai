@@ -21,9 +21,11 @@ Run with:  python -m app.stream_consumer
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import signal
 import socket
+from typing import TYPE_CHECKING
 
 import structlog
 from celery import Celery
@@ -40,11 +42,14 @@ from shared.infrastructure.redis_client import (
 
 from .config import get_settings
 
+if TYPE_CHECKING:
+    from .config import WorkerSettings
+
 logger = structlog.get_logger(__name__)
 
 
-def _build_routes(settings) -> dict[str, tuple[str, str, str]]:
-    """stream name → (consumer group, celery task name, celery queue)."""
+def _build_routes(settings: WorkerSettings) -> dict[str, tuple[str, str, str]]:
+    """Stream name → (consumer group, celery task name, celery queue)."""
     return {
         settings.redis_stream_name: (
             settings.redis_stream_consumer_group,
@@ -80,9 +85,7 @@ async def _dispatch(
         return
 
     # send_task is a blocking kombu call — keep the event loop free.
-    await asyncio.to_thread(
-        celery.send_task, task_name, args=[event_data], queue=queue
-    )
+    await asyncio.to_thread(celery.send_task, task_name, args=[event_data], queue=queue)
     await stream_acknowledge(client, stream, group, entry_id)
     log.info("Dispatched stream entry to Celery", queue=queue)
 
@@ -127,8 +130,10 @@ async def run_consumer(stop: asyncio.Event) -> None:
                         client, stream, group, consumer_name, count=10, block_ms=1000
                     )
                     for entry_id, fields in entries:
-                        await _dispatch(celery, stream, group, task, queue, entry_id, fields)
-                except Exception as exc:  # noqa: BLE001 — keep the consumer alive
+                        await _dispatch(
+                            celery, stream, group, task, queue, entry_id, fields
+                        )
+                except Exception as exc:  # noqa: PERF203  # — keep the consumer alive
                     logger.error("Stream consume error", stream=stream, error=str(exc))
                     await asyncio.sleep(2)
     finally:
@@ -137,15 +142,15 @@ async def run_consumer(stop: asyncio.Event) -> None:
 
 
 def main() -> None:
+    """Entry point: run the consumer until SIGINT/SIGTERM."""
     stop = asyncio.Event()
 
     async def _runner() -> None:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
-            try:
+            # add_signal_handler is unsupported on Windows event loops.
+            with contextlib.suppress(NotImplementedError, RuntimeError):
                 loop.add_signal_handler(sig, stop.set)
-            except (NotImplementedError, RuntimeError):  # e.g. Windows
-                pass
         await run_consumer(stop)
 
     asyncio.run(_runner())

@@ -31,7 +31,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
-        extra="ignore",          # Ignore unknown env vars
+        extra="ignore",  # Ignore unknown env vars
         validate_default=True,
     )
 

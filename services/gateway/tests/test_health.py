@@ -9,7 +9,7 @@ Verifies:
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import AsyncClient
@@ -48,6 +48,7 @@ class TestLivenessProbe:
     async def test_health_timestamp_is_iso_format(self, client: AsyncClient) -> None:
         """Timestamp must be in ISO 8601 format."""
         from datetime import datetime
+
         response = await client.get("/health")
         ts = response.json()["timestamp"]
         # Should not raise
@@ -80,7 +81,9 @@ class TestReadinessProbe:
     async def test_readiness_503_when_redis_down(self, client: AsyncClient) -> None:
         """Readiness probe returns 503 when Redis is unreachable."""
         with (
-            patch("app.api.health.ping_redis", side_effect=Exception("Connection refused")),
+            patch(
+                "app.api.health.ping_redis", side_effect=Exception("Connection refused")
+            ),
             patch("app.api.health.get_engine") as mock_engine,
         ):
             mock_conn = AsyncMock()
@@ -128,7 +131,9 @@ class TestPrometheusMetrics:
         response = await client.get("/metrics")
         assert response.status_code == 200
 
-    async def test_metrics_content_type_is_prometheus(self, client: AsyncClient) -> None:
+    async def test_metrics_content_type_is_prometheus(
+        self, client: AsyncClient
+    ) -> None:
         """Metrics must use the Prometheus text exposition content type."""
         response = await client.get("/metrics")
         assert "text/plain" in response.headers["content-type"]

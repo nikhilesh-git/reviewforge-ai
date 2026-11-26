@@ -15,21 +15,19 @@ Reviews the PR diff for security vulnerabilities mapped to the OWASP Top 10 2021
 
 from __future__ import annotations
 
+import re
+from typing import TYPE_CHECKING
+
 from shared.domain.enums import AgentType
 from shared.domain.models import ReviewFinding
 
-import re
-
 from .base import BaseReviewAgent, LLMAgentOutput
 
-_CWE_RE = re.compile(r"cwe[-_ ]?(\d+)", re.IGNORECASE)
-
-from typing import TYPE_CHECKING
-
 if TYPE_CHECKING:
-    from ..config import WorkerSettings
     from ..github_client import PRDiff
     from ..qdrant_client import Convention
+
+_CWE_RE = re.compile(r"cwe[-_ ]?(\d+)", re.IGNORECASE)
 
 
 class SecurityAgent(BaseReviewAgent):
@@ -37,6 +35,7 @@ class SecurityAgent(BaseReviewAgent):
 
     @property
     def agent_type(self) -> AgentType:
+        """The review area this agent covers."""
         return AgentType.SECURITY
 
     @property
@@ -109,7 +108,7 @@ mapped to the OWASP Top 10 2021 categories.
     def _build_user_prompt(
         self,
         pr_diff: PRDiff,
-        conventions: list[Convention],
+        conventions: list[Convention],  # noqa: ARG002 — part of the agent interface
     ) -> str:
         return f"""\
 ## Pull Request Information
@@ -134,8 +133,7 @@ Map each finding to its OWASP category in the tags field (e.g. "owasp:A03-inject
 
     def _parse_findings(self, output: LLMAgentOutput) -> list[ReviewFinding]:
         """Override to enrich findings with OWASP category metadata."""
-        from shared.domain.enums import OWASPCategory, Severity
-        from shared.domain.models import CodeLocation
+        from shared.domain.enums import OWASPCategory
 
         findings = super()._parse_findings(output)
 

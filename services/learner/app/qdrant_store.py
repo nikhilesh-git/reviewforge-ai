@@ -7,7 +7,6 @@ Qdrant collection that backs the Style agent's contextual memory.
 from __future__ import annotations
 
 import logging
-import uuid
 
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http.models import (

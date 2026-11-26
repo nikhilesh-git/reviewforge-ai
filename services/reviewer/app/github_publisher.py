@@ -142,7 +142,9 @@ class GitHubPublisher:
             review_id = review_data.get("id")
 
             REVIEWER_REVIEWS_CREATED_TOTAL.labels(status="success").inc()
-            REVIEWER_COMMENTS_POSTED_TOTAL.labels(status="success").inc(len(safe_comments))
+            REVIEWER_COMMENTS_POSTED_TOTAL.labels(status="success").inc(
+                len(safe_comments)
+            )
 
             logger.info(
                 "GitHub review created",

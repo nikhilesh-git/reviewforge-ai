@@ -27,6 +27,7 @@ class LearnerSettings(BaseSettings):
     @field_validator("log_level")
     @classmethod
     def validate_log_level(cls, v: str) -> str:
+        """Ensure log level is a valid Python logging level."""
         valid = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
         if v.upper() not in valid:
             msg = f"Invalid log level: {v!r}. Must be one of {valid}"
@@ -68,6 +69,7 @@ class LearnerSettings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
+        """True when running in the production environment."""
         return self.app_env.lower() == "production"
 
 

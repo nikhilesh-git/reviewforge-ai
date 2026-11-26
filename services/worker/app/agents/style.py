@@ -10,11 +10,11 @@ and injects them as context so reviews improve over time.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from shared.domain.enums import AgentType
 
 from .base import BaseReviewAgent
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..github_client import PRDiff
@@ -26,6 +26,7 @@ class StyleAgent(BaseReviewAgent):
 
     @property
     def agent_type(self) -> AgentType:
+        """The review area this agent covers."""
         return AgentType.STYLE
 
     @property
@@ -94,7 +95,9 @@ precedence over general style guidance.
             for i, conv in enumerate(conventions, 1):
                 line = f"{i}. [{conv.convention_type.upper()}] {conv.description}"
                 if conv.example_code:
-                    line += f"\n   Example:\n   ```\n   {conv.example_code.strip()}\n   ```"
+                    line += (
+                        f"\n   Example:\n   ```\n   {conv.example_code.strip()}\n   ```"
+                    )
                 convention_lines.append(line)
 
             conventions_section = (

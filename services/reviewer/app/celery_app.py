@@ -52,7 +52,7 @@ celery_app = create_celery_app()
 
 
 @worker_process_init.connect
-def on_worker_process_init(**kwargs: object) -> None:
+def on_worker_process_init(**_kwargs: object) -> None:
     """Initialize shared resources in each pool child (where tasks run).
 
     ``worker_ready`` only fires in the parent process, so it cannot be used
@@ -74,13 +74,13 @@ def on_worker_process_init(**kwargs: object) -> None:
 
 
 @worker_process_shutdown.connect
-def on_worker_process_shutdown(**kwargs: object) -> None:
+def on_worker_process_shutdown(**_kwargs: object) -> None:
     """Close shared resources gracefully on worker shutdown."""
     from shared.infrastructure.async_runner import run_async
     from shared.infrastructure.database import close_database
 
     try:
         run_async(close_database())
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("Error during reviewer shutdown: %s", exc)
     logger.info("Reviewer worker shutdown complete")

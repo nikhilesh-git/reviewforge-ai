@@ -5,8 +5,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from app.repositories.event_repository import DuplicateEventError, EventRepository
+
 from shared.domain.enums import EventProcessingStatus
 
 pytestmark = pytest.mark.asyncio

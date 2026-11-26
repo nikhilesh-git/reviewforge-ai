@@ -15,7 +15,6 @@ Design decisions:
 
 from __future__ import annotations
 
-import logging
 import time
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
@@ -49,9 +48,13 @@ logger = structlog.get_logger(__name__)
 class LLMCodeLocation(BaseModel):
     """Location of a finding within the diff."""
 
-    file_path: str = Field(..., description="Relative file path (e.g. src/auth/login.py)")
+    file_path: str = Field(
+        ..., description="Relative file path (e.g. src/auth/login.py)"
+    )
     line_start: int = Field(..., gt=0, description="1-indexed start line in the file")
-    line_end: int | None = Field(None, description="1-indexed end line (None for single line)")
+    line_end: int | None = Field(
+        None, description="1-indexed end line (None for single line)"
+    )
     side: str = Field(default="RIGHT", description="LEFT or RIGHT diff side")
 
 
@@ -223,7 +226,9 @@ class BaseReviewAgent(ABC):
 
         try:
             log.info("Starting agent review")
-            llm_output, tokens_used = await self._invoke_with_retry(pr_diff, conventions)
+            llm_output, tokens_used = await self._invoke_with_retry(
+                pr_diff, conventions
+            )
             model_used = self._settings.primary_model
 
             WORKER_LLM_REQUESTS_TOTAL.labels(
@@ -296,9 +301,9 @@ class BaseReviewAgent(ABC):
                 severity=finding.severity.value,
             ).inc()
 
-        WORKER_AGENT_DURATION_SECONDS.labels(
-            agent_type=self.agent_type.value
-        ).observe(latency_ms / 1000)
+        WORKER_AGENT_DURATION_SECONDS.labels(agent_type=self.agent_type.value).observe(
+            latency_ms / 1000
+        )
 
         log.info(
             "Agent review complete",

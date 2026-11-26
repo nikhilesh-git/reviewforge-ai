@@ -56,8 +56,8 @@ def create_celery_app() -> Celery:
         enable_utc=True,
         # Task result settings
         task_track_started=True,
-        task_acks_late=True,               # Acknowledge AFTER task completes (reliability)
-        task_reject_on_worker_lost=True,   # Re-queue if worker dies mid-task
+        task_acks_late=True,  # Acknowledge AFTER task completes (reliability)
+        task_reject_on_worker_lost=True,  # Re-queue if worker dies mid-task
         # Routing
         task_routes={
             "app.tasks.review_pr": {
@@ -71,13 +71,13 @@ def create_celery_app() -> Celery:
             "priority": {"exchange": "priority", "routing_key": "priority.#"},
         },
         # Worker configuration
-        worker_prefetch_multiplier=1,      # One task at a time per worker (LLM calls are slow)
-        task_soft_time_limit=480,          # 8 minutes soft limit (LangGraph timeout)
-        task_time_limit=600,               # 10 minutes hard kill limit
+        worker_prefetch_multiplier=1,  # One task at a time per worker (LLM calls are slow)
+        task_soft_time_limit=480,  # 8 minutes soft limit (LangGraph timeout)
+        task_time_limit=600,  # 10 minutes hard kill limit
         # Result expiry
-        result_expires=3600,               # Keep results for 1 hour
+        result_expires=3600,  # Keep results for 1 hour
         # Concurrency
-        worker_max_tasks_per_child=50,     # Restart worker after 50 tasks (memory hygiene)
+        worker_max_tasks_per_child=50,  # Restart worker after 50 tasks (memory hygiene)
     )
 
     return app
@@ -91,7 +91,7 @@ celery_app = create_celery_app()
 
 
 @worker_process_init.connect
-def on_worker_process_init(**kwargs: object) -> None:
+def on_worker_process_init(**_kwargs: object) -> None:
     """Initialize per-process resources in each Celery pool child."""
     from shared.infrastructure.async_runner import reset_process_loop
     from shared.infrastructure.database import init_database
@@ -115,7 +115,7 @@ def on_worker_process_init(**kwargs: object) -> None:
 
 
 @worker_process_shutdown.connect
-def on_worker_process_shutdown(**kwargs: object) -> None:
+def on_worker_process_shutdown(**_kwargs: object) -> None:
     """Close per-process resources on the same loop that created them."""
     from shared.infrastructure.async_runner import run_async
     from shared.infrastructure.database import close_database
@@ -124,7 +124,7 @@ def on_worker_process_shutdown(**kwargs: object) -> None:
     try:
         run_async(close_redis())
         run_async(close_database())
-    except Exception as exc:  # noqa: BLE001 — best effort during shutdown
+    except Exception as exc:  # — best effort during shutdown
         logger.warning("Error during worker shutdown: %s", exc)
 
     logger.info("Worker process shutdown complete")

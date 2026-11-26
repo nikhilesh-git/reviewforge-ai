@@ -10,11 +10,11 @@ Reviews the PR diff for design and architectural concerns:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from shared.domain.enums import AgentType
 
 from .base import BaseReviewAgent
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..github_client import PRDiff
@@ -26,6 +26,7 @@ class ArchitectureAgent(BaseReviewAgent):
 
     @property
     def agent_type(self) -> AgentType:
+        """The review area this agent covers."""
         return AgentType.ARCHITECTURE
 
     @property
@@ -84,7 +85,7 @@ structural concerns that affect long-term maintainability and scalability.
     def _build_user_prompt(
         self,
         pr_diff: PRDiff,
-        conventions: list[Convention],
+        conventions: list[Convention],  # noqa: ARG002 — part of the agent interface
     ) -> str:
         return f"""\
 ## Pull Request Information

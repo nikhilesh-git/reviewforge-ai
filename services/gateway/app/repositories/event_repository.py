@@ -20,15 +20,14 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-UTC = timezone.utc
-
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.domain.enums import EventProcessingStatus
-from shared.domain.models import WebhookEventRecord
 from shared.infrastructure.orm_models import PREventRecord
+
+UTC = timezone.utc
 
 logger = logging.getLogger(__name__)
 
@@ -75,13 +74,21 @@ class EventRepository:
     ) -> PREventRecord:
         """Persist a newly received webhook event with status 'received'.
 
-        Uses PostgreSQL's ``INSERT ... ON CONFLICT (delivery_id) DO NOTHING``
-        to safely handle GitHub's occasional duplicate deliveries.
+        Uses PostgreSQL's ``INSERT ... ON CONFLICT DO NOTHING`` (covering both
+        ``delivery_id`` and ``unique_key``) to handle duplicate deliveries.
 
         Args:
             delivery_id: GitHub X-GitHub-Delivery header value.
             event_type: GitHub X-GitHub-Event header value.
-            ...
+            action: PR action (opened, synchronize, ...).
+            repository_full_name: Repository in ``owner/repo`` format.
+            pr_number: Pull request number.
+            head_sha: Head commit SHA.
+            base_sha: Base commit SHA.
+            author_login: GitHub login of the sender.
+            installation_id: GitHub App installation ID, if any.
+            unique_key: Deduplication key ``repo#pr@sha:action``.
+            raw_payload: Full webhook payload, stored for auditing.
 
         Returns:
             The persisted ``PREventRecord`` ORM model.

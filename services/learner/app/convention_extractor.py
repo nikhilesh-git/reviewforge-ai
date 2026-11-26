@@ -17,7 +17,6 @@ Convention categories extracted:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 
 import httpx
 from langchain_openai import ChatOpenAI
@@ -114,7 +113,7 @@ class ConventionExtractor:
         *,
         repo_full_name: str,
         pr_number: int,
-        head_sha: str,
+        head_sha: str,  # noqa: ARG002 — reserved for pinning the diff to a commit
     ) -> list[ExtractedConvention]:
         """Fetch a merged PR's diff and extract conventions from it.
 
@@ -157,7 +156,7 @@ class ConventionExtractor:
             # Filter by confidence and cap at max_conventions
             quality_conventions = [
                 c for c in result.conventions if c.confidence >= 0.6
-            ][:self._max_conventions]
+            ][: self._max_conventions]
 
             LEARNER_CONVENTIONS_EXTRACTED_TOTAL.inc(len(quality_conventions))
 
@@ -176,7 +175,11 @@ class ConventionExtractor:
         except Exception as exc:
             logger.error(
                 "Convention extraction failed",
-                extra={"repo": repo_full_name, "pr_number": pr_number, "error": str(exc)},
+                extra={
+                    "repo": repo_full_name,
+                    "pr_number": pr_number,
+                    "error": str(exc),
+                },
             )
             return []
 
@@ -198,7 +201,9 @@ class ConventionExtractor:
 
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                response = await client.get(url, headers=headers, params={"per_page": 100})
+                response = await client.get(
+                    url, headers=headers, params={"per_page": 100}
+                )
                 response.raise_for_status()
 
                 files = response.json()
@@ -225,7 +230,11 @@ class ConventionExtractor:
         except Exception as exc:
             logger.warning(
                 "Failed to fetch PR diff for learning",
-                extra={"repo": repo_full_name, "pr_number": pr_number, "error": str(exc)},
+                extra={
+                    "repo": repo_full_name,
+                    "pr_number": pr_number,
+                    "error": str(exc),
+                },
             )
             return ""
 
@@ -280,5 +289,4 @@ Extract up to 5 clear, generalizable conventions from this diff.
             HumanMessage(content=user_message),
         ]
 
-        result = await self._llm.ainvoke(messages)
-        return result  # type: ignore[return-value]
+        return await self._llm.ainvoke(messages)  # type: ignore[return-value]

@@ -19,9 +19,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from httpx import AsyncClient
-
 from app.repositories.event_repository import DuplicateEventError
+from httpx import AsyncClient
 
 pytestmark = pytest.mark.asyncio
 
@@ -253,8 +252,17 @@ class TestPRActionFiltering:
 
     @pytest.mark.parametrize(
         "action",
-        ["assigned", "unassigned", "labeled", "unlabeled", "review_requested",
-         "review_request_removed", "ready_for_review", "locked", "unlocked"],
+        [
+            "assigned",
+            "unassigned",
+            "labeled",
+            "unlabeled",
+            "review_requested",
+            "review_request_removed",
+            "ready_for_review",
+            "locked",
+            "unlocked",
+        ],
     )
     async def test_non_reviewable_actions_ignored(
         self,
@@ -323,6 +331,7 @@ class TestSuccessfulProcessing:
 
         # Verify job_id is a valid UUID format
         import uuid
+
         uuid.UUID(body["job_id"])  # Raises ValueError if invalid
 
     async def test_redis_stream_publish_called(
@@ -628,4 +637,5 @@ class TestErrorHandling:
         assert "x-request-id" in response.headers
         # Verify it's a valid UUID
         import uuid
+
         uuid.UUID(response.headers["x-request-id"])

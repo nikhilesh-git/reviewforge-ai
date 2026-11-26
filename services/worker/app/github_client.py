@@ -268,13 +268,19 @@ class GitHubClient:
 
             data = response.json()
             if data.get("encoding") == "base64" and "content" in data:
-                content = base64.b64decode(data["content"]).decode("utf-8", errors="replace")
+                content = base64.b64decode(data["content"]).decode(
+                    "utf-8", errors="replace"
+                )
                 return content[:50_000]  # Cap at 50K chars for LLM safety
 
             return None
 
 
-def create_github_client(*, pat: str | None = None, app_id: str | None = None) -> GitHubClient:
+def create_github_client(
+    *,
+    pat: str | None = None,
+    app_id: str | None = None,  # noqa: ARG001 — GitHub App auth not implemented yet
+) -> GitHubClient:
     """Factory for creating a GitHubClient with the configured auth method.
 
     Priority: PAT > GitHub App. In production, prefer App-based auth.

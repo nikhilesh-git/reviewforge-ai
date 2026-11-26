@@ -26,6 +26,7 @@ def _load_model() -> Any | None:
         return _model
     try:
         from sentence_transformers import SentenceTransformer
+
         logger.info("Loading local embedding model (all-MiniLM-L6-v2)...")
         _model = SentenceTransformer("all-MiniLM-L6-v2")
         logger.info("Local embedding model loaded (384-dim)")
@@ -50,6 +51,7 @@ def embed_text(text: str) -> list[float]:
 async def aembed_text(text: str) -> list[float]:
     """Async wrapper around embed_text."""
     import asyncio
+
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, embed_text, text)
 

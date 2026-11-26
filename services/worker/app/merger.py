@@ -51,7 +51,7 @@ def merge_findings(agent_results: list[AgentResult]) -> list[ReviewFinding]:
 
     # Step 2: For each fingerprint group, pick the best finding
     merged: list[ReviewFinding] = []
-    for fingerprint, duplicates in fingerprint_groups.items():
+    for duplicates in fingerprint_groups.values():
         if len(duplicates) == 1:
             merged.append(duplicates[0])
         else:
@@ -59,11 +59,17 @@ def merge_findings(agent_results: list[AgentResult]) -> list[ReviewFinding]:
             # the most confident (agents may disagree on severity).
             from shared.domain.enums import Severity as _Sev
 
-            best = max(duplicates, key=lambda f: (_Sev(f.severity).weight, f.confidence))
+            best = max(
+                duplicates, key=lambda f: (_Sev(f.severity).weight, f.confidence)
+            )
 
             # Enrich tags with cross-reference info (which agents also found this)
             cross_ref_agents = sorted(
-                {f.agent_type.value for f in duplicates if f.agent_type != best.agent_type}
+                {
+                    f.agent_type.value
+                    for f in duplicates
+                    if f.agent_type != best.agent_type
+                }
             )
 
             enriched_tags = list(best.tags)
@@ -100,9 +106,7 @@ def merge_findings(agent_results: list[AgentResult]) -> list[ReviewFinding]:
         Severity.INFO: 4,
     }
 
-    merged.sort(
-        key=lambda f: (severity_order.get(f.severity, 5), -f.confidence)
-    )
+    merged.sort(key=lambda f: (severity_order.get(f.severity, 5), -f.confidence))
 
     logger.info(
         "Findings merged",

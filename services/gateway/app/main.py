@@ -48,7 +48,7 @@ logger = structlog.get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     """Manage application startup and shutdown.
 
     This is the single place where all shared resources are initialized.
@@ -201,6 +201,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
         # Bind to structlog context variables (async-safe)
         import structlog.contextvars
+
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(
             request_id=request_id,
@@ -241,7 +242,7 @@ async def _http_exception_handler(
     exc: StarletteHTTPException,
 ) -> JSONResponse:
     """Handle FastAPI HTTP exceptions with a consistent response envelope."""
-    if exc.status_code >= 500:  # noqa: PLR2004
+    if exc.status_code >= 500:
         logger.error(
             "HTTP exception",
             status_code=exc.status_code,

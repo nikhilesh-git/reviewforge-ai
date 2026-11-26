@@ -19,9 +19,10 @@ Error handling:
 
 from __future__ import annotations
 
-import logging
 import uuid
+from collections.abc import Coroutine
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import structlog
 from celery import Task
@@ -29,14 +30,20 @@ from celery import Task
 from .celery_app import celery_app
 from .config import get_settings
 
+if TYPE_CHECKING:
+    from shared.domain.events import PRReviewRequestedEvent
+
+    from .graph import ReviewOrchestrator
+
 UTC = timezone.utc
+T = TypeVar("T")
 logger = structlog.get_logger(__name__)
 
 # Module-level orchestrator (initialized lazily on first use)
 _orchestrator = None
 
 
-def _get_orchestrator():
+def _get_orchestrator() -> ReviewOrchestrator:
     """Lazily initialize the ReviewOrchestrator singleton.
 
     Using a global here avoids re-creating LangChain clients on every task.
@@ -45,12 +52,13 @@ def _get_orchestrator():
     global _orchestrator  # noqa: PLW0603
     if _orchestrator is None:
         from .graph import ReviewOrchestrator
+
         settings = get_settings()
         _orchestrator = ReviewOrchestrator(settings)
     return _orchestrator
 
 
-def _run_async(coro):
+def _run_async(coro: Coroutine[Any, Any, T]) -> T:
     """Run an async coroutine from a synchronous Celery task.
 
     Uses ONE persistent event loop per worker process (see
@@ -82,13 +90,14 @@ def review_pr(self: Task, event_data: dict) -> dict:
     Returns:
         A summary dict with job_id, findings count, and status.
     """
+    import time
+
     from shared.domain.events import PRReviewRequestedEvent
     from shared.infrastructure.metrics import (
         WORKER_ACTIVE_JOBS,
         WORKER_JOB_DURATION_SECONDS,
         WORKER_REVIEW_JOBS_TOTAL,
     )
-    import time
 
     # Parse the incoming event
     event = PRReviewRequestedEvent.model_validate(event_data)
@@ -151,7 +160,7 @@ def review_pr(self: Task, event_data: dict) -> dict:
                 retry=self.request.retries + 1,
                 max_retries=self.max_retries,
             )
-            raise self.retry(exc=exc)
+            raise self.retry(exc=exc) from exc
 
         # Mark job as failed in DB
         _run_async(_mark_job_failed(job_id, str(exc)))
@@ -163,19 +172,20 @@ def review_pr(self: Task, event_data: dict) -> dict:
 
 async def _execute_review(
     *,
-    event,
+    event: PRReviewRequestedEvent,
     job_id: str,
     celery_task_id: str,
-    log,
+    log: Any,
 ) -> dict:
     """Async implementation of the review pipeline.
 
     Separated from the sync Celery task to allow clean async/await usage.
     """
+    from sqlalchemy import select, update
+
     from shared.domain.enums import JobStatus
     from shared.infrastructure.database import get_db_session
-    from shared.infrastructure.orm_models import ReviewJobRecord, PREventRecord
-    from sqlalchemy import select, update
+    from shared.infrastructure.orm_models import PREventRecord, ReviewJobRecord
 
     # ── Step 1: Get-or-create the job record (idempotent) ──────────────────
     # The same job can arrive twice: Celery retries (self.retry) and the
@@ -186,7 +196,11 @@ async def _execute_review(
 
         if existing_job is not None and existing_job.status == JobStatus.COMPLETED:
             log.info("Job already completed — skipping duplicate delivery")
-            return {"job_id": job_id, "status": "duplicate_skipped", "findings_count": 0}
+            return {
+                "job_id": job_id,
+                "status": "duplicate_skipped",
+                "findings_count": 0,
+            }
 
         if existing_job is None:
             stmt = select(PREventRecord).where(
@@ -246,8 +260,7 @@ async def _execute_review(
 
     total_tokens = sum(r.tokens_used for r in agent_results)
     critical_count = sum(
-        1 for f in merged_findings
-        if f.severity.value in ("critical", "high")
+        1 for f in merged_findings if f.severity.value in ("critical", "high")
     )
 
     async with get_db_session() as session:
@@ -272,16 +285,18 @@ async def _execute_review(
     if merged_findings or agent_results:
         celery_app.send_task(
             "app.tasks.post_review_comments",
-            args=[{
-                "job_id": job_id,
-                "repo_full_name": event.repo_full_name,
-                "pr_number": event.pr_number,
-                "pr_url": event.pr_url,
-                "head_sha": event.head_sha,
-                "installation_id": event.installation_id,
-                "agent_results": agent_results_json,
-                "merged_findings": findings_json,
-            }],
+            args=[
+                {
+                    "job_id": job_id,
+                    "repo_full_name": event.repo_full_name,
+                    "pr_number": event.pr_number,
+                    "pr_url": event.pr_url,
+                    "head_sha": event.head_sha,
+                    "installation_id": event.installation_id,
+                    "agent_results": agent_results_json,
+                    "merged_findings": findings_json,
+                }
+            ],
             queue="publish",
         )
         log.info(
@@ -313,10 +328,11 @@ async def _execute_review(
 
 async def _mark_job_failed(job_id: str, error_message: str) -> None:
     """Mark a review job as failed in the database."""
+    from sqlalchemy import update
+
     from shared.domain.enums import JobStatus
     from shared.infrastructure.database import get_db_session
     from shared.infrastructure.orm_models import ReviewJobRecord
-    from sqlalchemy import update
 
     try:
         async with get_db_session() as session:
