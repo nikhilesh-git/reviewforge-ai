@@ -19,6 +19,7 @@ dependencies = [
     "pydantic-settings>=2.4.0",
     # Database (SQLAlchemy + asyncpg are in shared, but alembic CLI needs to be here)
     "alembic>=1.13.3",
+    "psycopg2-binary>=2.9.9",
     # Redis
     "redis[hiredis]>=5.0.8",
     # HTTP client (for health check calls)
