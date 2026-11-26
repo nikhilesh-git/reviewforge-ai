@@ -18,6 +18,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     ForeignKey,
     Index,
@@ -225,7 +226,7 @@ class ReviewJobRecord(Base):
 
     # GitHub review details
     github_review_id: Mapped[int | None] = mapped_column(
-        Integer,
+        BigInteger,  # GitHub review IDs exceed INT32 max (2,147,483,647)
         nullable=True,
         comment="GitHub Pull Request Review ID after posting",
     )

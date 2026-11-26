@@ -253,6 +253,12 @@ async def receive_github_webhook(
                 ).model_dump(),
             )
 
+        # Commit BEFORE publishing: the worker looks this row up by
+        # delivery_id, so it must be visible before the job can be consumed.
+        # (Otherwise the request-scoped session only commits after the
+        # response, racing the worker.)
+        await db.commit()
+
         # ── Step 9: Assign job ID and build stream event ───────────────────────
         job_id = str(uuid.uuid4())
 
@@ -280,6 +286,7 @@ async def receive_github_webhook(
             )
         except Exception as exc:
             await event_repo.mark_failed(delivery_id, error_message=str(exc))
+            await db.commit()  # persist the failure; the HTTPException below rolls back
             record_webhook_received(event_type, action, "error", timer.elapsed)
             log.error("Failed to publish event to Redis stream", error=str(exc))
             raise HTTPException(

@@ -6,7 +6,6 @@ from the worker and posts them as GitHub PR review comments.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -22,12 +21,14 @@ logger = structlog.get_logger(__name__)
 
 
 def _run_async(coro):
-    """Run an async coroutine from a sync Celery task."""
-    loop = asyncio.new_event_loop()
-    try:
-        return loop.run_until_complete(coro)
-    finally:
-        loop.close()
+    """Run an async coroutine on this process's persistent event loop.
+
+    A new loop per task breaks pooled async connections (they are bound to
+    the loop that created them) from the second task onwards.
+    """
+    from shared.infrastructure.async_runner import run_async
+
+    return run_async(coro)
 
 
 @celery_app.task(
@@ -35,7 +36,7 @@ def _run_async(coro):
     bind=True,
     max_retries=3,
     default_retry_delay=30,
-    queue="review",
+    queue="publish",  # dedicated queue — the worker must not consume this
     acks_late=True,
 )
 def post_review_comments(self: Task, payload: dict) -> dict:

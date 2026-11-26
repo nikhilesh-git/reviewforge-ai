@@ -9,17 +9,19 @@ Task routing:
 - ``priority`` queue: high-priority re-reviews (synchronize events on active PRs)
 
 Signals:
-- ``worker_ready``: Initializes DB pool and Redis pool for the worker process.
-- ``worker_shutdown``: Gracefully closes all connections.
+- ``worker_process_init``: Initializes DB pool and Redis pool in EACH pool
+  child process. (``worker_ready`` only fires in the parent process, so with
+  the default prefork pool the children — where tasks actually run — were
+  never initialized and every task failed with "Database not initialized".)
+- ``worker_process_shutdown``: Gracefully closes the child's connections.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 
 from celery import Celery
-from celery.signals import worker_ready, worker_shutdown
+from celery.signals import worker_process_init, worker_process_shutdown
 
 from .config import get_settings
 
@@ -88,13 +90,10 @@ celery_app = create_celery_app()
 # ─── Worker Lifecycle Signals ─────────────────────────────────────────────────
 
 
-@worker_ready.connect
-def on_worker_ready(sender: object, **kwargs: object) -> None:
-    """Initialize shared resources when a Celery worker process starts.
-
-    This runs in each worker process (not the main process), so we must
-    initialize per-process resources here (DB pool, Redis pool).
-    """
+@worker_process_init.connect
+def on_worker_process_init(**kwargs: object) -> None:
+    """Initialize per-process resources in each Celery pool child."""
+    from shared.infrastructure.async_runner import reset_process_loop
     from shared.infrastructure.database import init_database
     from shared.infrastructure.logging import configure_logging
     from shared.infrastructure.redis_client import init_redis
@@ -107,27 +106,25 @@ def on_worker_ready(sender: object, **kwargs: object) -> None:
         service_name="pr-review-worker",
     )
 
-    logger.info("Worker process starting — initializing shared resources")
-
+    # Never reuse an event loop inherited from the parent across fork.
+    reset_process_loop()
     init_database(database_url=settings.database_url, echo=settings.debug)
     init_redis(redis_url=settings.redis_url, max_connections=20)
 
     logger.info("Worker process ready — shared resources initialized")
 
 
-@worker_shutdown.connect
-def on_worker_shutdown(sender: object, **kwargs: object) -> None:
-    """Close shared resources gracefully on worker shutdown."""
-    from shared.infrastructure.redis_client import close_redis
+@worker_process_shutdown.connect
+def on_worker_process_shutdown(**kwargs: object) -> None:
+    """Close per-process resources on the same loop that created them."""
+    from shared.infrastructure.async_runner import run_async
     from shared.infrastructure.database import close_database
+    from shared.infrastructure.redis_client import close_redis
 
-    logger.info("Worker process shutting down — closing shared resources")
-
-    loop = asyncio.new_event_loop()
     try:
-        loop.run_until_complete(close_redis())
-        loop.run_until_complete(close_database())
-    finally:
-        loop.close()
+        run_async(close_redis())
+        run_async(close_database())
+    except Exception as exc:  # noqa: BLE001 — best effort during shutdown
+        logger.warning("Error during worker shutdown: %s", exc)
 
     logger.info("Worker process shutdown complete")

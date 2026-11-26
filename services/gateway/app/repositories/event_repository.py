@@ -112,7 +112,10 @@ class EventRepository:
                 raw_payload=raw_payload,
                 received_at=now,
             )
-            .on_conflict_do_nothing(index_elements=["delivery_id"])
+            # No index_elements: covers BOTH unique constraints (delivery_id
+            # and unique_key). Targeting only delivery_id let a new delivery
+            # for an already-queued commit raise IntegrityError → HTTP 500.
+            .on_conflict_do_nothing()
             .returning(PREventRecord)
         )
 
@@ -120,9 +123,12 @@ class EventRepository:
         record = result.scalar_one_or_none()
 
         if record is None:
-            # INSERT was a no-op — delivery_id already exists
-            # Fetch the existing record to check its status
+            # INSERT was a no-op — either this delivery_id or this unique_key
+            # (same repo/PR/sha/action) already exists.
             existing = await self.get_by_delivery_id(delivery_id)
+            if existing is None:
+                # Different delivery, same repo#pr@sha:action → duplicate work.
+                raise DuplicateEventError(delivery_id, unique_key)
             if existing and existing.processing_status in (
                 EventProcessingStatus.QUEUED,
                 EventProcessingStatus.IGNORED,

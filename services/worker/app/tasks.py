@@ -19,7 +19,6 @@ Error handling:
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -54,14 +53,14 @@ def _get_orchestrator():
 def _run_async(coro):
     """Run an async coroutine from a synchronous Celery task.
 
-    Celery workers are synchronous by default. We create a new event loop
-    for each task execution to avoid sharing loop state between tasks.
+    Uses ONE persistent event loop per worker process (see
+    ``shared.infrastructure.async_runner``). A fresh loop per task breaks
+    pooled asyncpg/Redis/Qdrant connections, which are bound to the loop
+    that created them.
     """
-    loop = asyncio.new_event_loop()
-    try:
-        return loop.run_until_complete(coro)
-    finally:
-        loop.close()
+    from shared.infrastructure.async_runner import run_async
+
+    return run_async(coro)
 
 
 @celery_app.task(
@@ -178,31 +177,44 @@ async def _execute_review(
     from shared.infrastructure.orm_models import ReviewJobRecord, PREventRecord
     from sqlalchemy import select, update
 
-    # ── Step 1: Update job status to FETCHING_DIFF ─────────────────────────
+    # ── Step 1: Get-or-create the job record (idempotent) ──────────────────
+    # The same job can arrive twice: Celery retries (self.retry) and the
+    # at-least-once stream consumer. A blind INSERT would hit a primary-key
+    # violation on the second run, so look the job up first.
     async with get_db_session() as session:
-        # Find the PR event record
-        stmt = select(PREventRecord).where(
-            PREventRecord.delivery_id == event.delivery_id
-        )
-        result = await session.execute(stmt)
-        pr_event_record = result.scalar_one_or_none()
+        existing_job = await session.get(ReviewJobRecord, uuid.UUID(job_id))
 
-        if pr_event_record is None:
-            log.warning("PR event record not found in DB", delivery_id=event.delivery_id)
+        if existing_job is not None and existing_job.status == JobStatus.COMPLETED:
+            log.info("Job already completed — skipping duplicate delivery")
+            return {"job_id": job_id, "status": "duplicate_skipped", "findings_count": 0}
 
-        # Use pr_event_record.id if found, otherwise generate a placeholder
-        pr_event_id = pr_event_record.id if pr_event_record is not None else uuid.uuid4()
+        if existing_job is None:
+            stmt = select(PREventRecord).where(
+                PREventRecord.delivery_id == event.delivery_id
+            )
+            pr_event_record = (await session.execute(stmt)).scalar_one_or_none()
 
-        # Create or update the review job record
-        job_record = ReviewJobRecord(
-            id=uuid.UUID(job_id),
-            pr_event_id=pr_event_id,
-            celery_task_id=celery_task_id,
-            status=JobStatus.FETCHING_DIFF,
-            priority=event.priority,
-            started_at=datetime.now(UTC),
-        )
-        session.add(job_record)
+            if pr_event_record is None:
+                # review_jobs.pr_event_id is a NOT NULL foreign key — inserting a
+                # random UUID (the old behaviour) violates it. Fail loudly so
+                # Celery retries; the gateway commits the row before publishing.
+                msg = f"PR event record not found for delivery_id={event.delivery_id}"
+                raise LookupError(msg)
+
+            session.add(
+                ReviewJobRecord(
+                    id=uuid.UUID(job_id),
+                    pr_event_id=pr_event_record.id,
+                    celery_task_id=celery_task_id,
+                    status=JobStatus.FETCHING_DIFF,
+                    priority=event.priority,
+                    started_at=datetime.now(UTC),
+                )
+            )
+        else:
+            existing_job.celery_task_id = celery_task_id
+            existing_job.status = JobStatus.FETCHING_DIFF
+            existing_job.retry_count = (existing_job.retry_count or 0) + 1
 
     log.info("Starting LangGraph review pipeline")
 
@@ -226,6 +238,12 @@ async def _execute_review(
     )
 
     # ── Step 4: Persist results to DB ──────────────────────────────────────
+    # mode="json" turns UUIDs/enums into plain strings. Plain model_dump()
+    # keeps uuid.UUID objects, which neither the JSONB columns nor Celery's
+    # JSON serializer can encode.
+    agent_results_json = [r.model_dump(mode="json") for r in agent_results]
+    findings_json = [f.model_dump(mode="json") for f in merged_findings]
+
     total_tokens = sum(r.tokens_used for r in agent_results)
     critical_count = sum(
         1 for f in merged_findings
@@ -238,8 +256,8 @@ async def _execute_review(
             .where(ReviewJobRecord.id == uuid.UUID(job_id))
             .values(
                 status=JobStatus.PUBLISHING,
-                agent_results=[r.model_dump() for r in agent_results],
-                findings=[f.model_dump() for f in merged_findings],
+                agent_results=agent_results_json,
+                findings=findings_json,
                 total_findings=len(merged_findings),
                 critical_findings=critical_count,
                 tokens_used=total_tokens,
@@ -247,8 +265,13 @@ async def _execute_review(
         )
 
     # ── Step 5: Dispatch reviewer task ─────────────────────────────────────
+    # Sent BY NAME to the reviewer's dedicated "publish" queue. Previously the
+    # worker defined its own stub task with the same name on the shared
+    # "review" queue, so the worker itself could consume the job and the
+    # comments were silently never posted.
     if merged_findings or agent_results:
-        post_review_comments.apply_async(
+        celery_app.send_task(
+            "app.tasks.post_review_comments",
             args=[{
                 "job_id": job_id,
                 "repo_full_name": event.repo_full_name,
@@ -256,10 +279,10 @@ async def _execute_review(
                 "pr_url": event.pr_url,
                 "head_sha": event.head_sha,
                 "installation_id": event.installation_id,
-                "agent_results": [r.model_dump() for r in agent_results],
-                "merged_findings": [f.model_dump() for f in merged_findings],
+                "agent_results": agent_results_json,
+                "merged_findings": findings_json,
             }],
-            queue="review",
+            queue="publish",
         )
         log.info(
             "Dispatched reviewer task",
@@ -308,20 +331,3 @@ async def _mark_job_failed(job_id: str, error_message: str) -> None:
             )
     except Exception as exc:
         logger.error("Failed to update job status to failed", error=str(exc))
-
-
-# Import reviewer task for dispatching (circular-safe via string name)
-# This allows the worker to send tasks to the reviewer queue.
-@celery_app.task(name="app.tasks.post_review_comments")
-def post_review_comments(payload: dict) -> dict:
-    """Stub task that forwards to the reviewer service.
-
-    In production, the reviewer service runs its own Celery worker
-    and picks up tasks from the same Redis broker.
-    """
-    logger.info(
-        "post_review_comments task received — reviewer service will handle this",
-        job_id=payload.get("job_id"),
-        findings=len(payload.get("merged_findings", [])),
-    )
-    return {"status": "forwarded"}

@@ -131,8 +131,10 @@ async def ensure_consumer_group(
     """Create a consumer group if it doesn't already exist.
 
     Uses XGROUP CREATE with MKSTREAM to create the stream if it doesn't exist.
-    The '$' starting ID means new consumers only see events published after
-    the group was created (not historical events).
+    The '0' starting ID means a brand-new group also receives entries that
+    were published BEFORE the group existed (e.g. webhooks that arrived while
+    the consumer was still starting). With '$' those would be silently lost.
+    For an existing group this has no effect.
 
     Args:
         client: Redis client instance.
@@ -143,7 +145,7 @@ async def ensure_consumer_group(
         await client.xgroup_create(
             stream_name,
             group_name,
-            id="$",      # Start from newest entry
+            id="0",      # Include entries published before the group existed
             mkstream=True,
         )
         logger.info(
@@ -167,7 +169,8 @@ async def stream_read_group(
     consumer_name: str,
     *,
     count: int = 10,
-    block_ms: int = 5000,
+    block_ms: int | None = 5000,
+    start_id: str = ">",
 ) -> list[tuple[str, dict[str, str]]]:
     """Read messages from a stream as a member of a consumer group.
 
@@ -177,7 +180,10 @@ async def stream_read_group(
         group_name: Consumer group name.
         consumer_name: This consumer's unique name (e.g. "worker-1").
         count: Maximum number of messages to fetch.
-        block_ms: Milliseconds to block waiting for messages (0=non-blocking).
+        block_ms: Milliseconds to block waiting for messages (None = don't block).
+        start_id: ``">"`` for new, never-delivered messages; ``"0"`` to re-read
+            this consumer's own pending (delivered but un-ACKed) messages,
+            e.g. after a crash.
 
     Returns:
         List of (entry_id, fields) tuples.
@@ -185,7 +191,7 @@ async def stream_read_group(
     result = await client.xreadgroup(
         groupname=group_name,
         consumername=consumer_name,
-        streams={stream_name: ">"},  # ">" = undelivered messages only
+        streams={stream_name: start_id},
         count=count,
         block=block_ms,
     )

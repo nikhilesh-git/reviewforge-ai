@@ -6,7 +6,6 @@ It extracts conventions from the diff and stores them in Qdrant.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 
@@ -20,12 +19,14 @@ logger = structlog.get_logger(__name__)
 
 
 def _run_async(coro):
-    """Run an async coroutine from a sync Celery task."""
-    loop = asyncio.new_event_loop()
-    try:
-        return loop.run_until_complete(coro)
-    finally:
-        loop.close()
+    """Run an async coroutine on this process's persistent event loop.
+
+    A new loop per task breaks pooled async connections (they are bound to
+    the loop that created them) from the second task onwards.
+    """
+    from shared.infrastructure.async_runner import run_async
+
+    return run_async(coro)
 
 
 @celery_app.task(

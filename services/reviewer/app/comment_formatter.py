@@ -164,10 +164,13 @@ def format_review_summary(
     has_high = severity_counts.get(Severity.HIGH, 0) > 0
     if has_critical:
         verdict = "🚫 **REQUEST CHANGES** — Critical issues found"
-        verdict_style = "CHANGES_REQUESTED"
+        # GitHub's create-review API accepts APPROVE | REQUEST_CHANGES | COMMENT.
+        # ("CHANGES_REQUESTED" is the *state* name in responses, not a valid
+        # input event — sending it caused a 422 on every serious review.)
+        verdict_style = "REQUEST_CHANGES"
     elif has_high:
         verdict = "⚠️ **REQUEST CHANGES** — High severity issues found"
-        verdict_style = "CHANGES_REQUESTED"
+        verdict_style = "REQUEST_CHANGES"
     elif merged_findings:
         verdict = "🔶 **Comment** — Issues found for your consideration"
         verdict_style = "COMMENT"

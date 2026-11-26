@@ -124,14 +124,17 @@ class QdrantConventionStore:
             ]
         )
 
-        results = await self._client.search(
+        # query_points (qdrant-client >= 1.10) replaces the deprecated
+        # search(), which newer client releases no longer provide.
+        response = await self._client.query_points(
             collection_name=self._collection_name,
-            query_vector=query_vector,
+            query=query_vector,
             query_filter=repo_filter,
             limit=top_k,
             score_threshold=score_threshold,
             with_payload=True,
         )
+        results = response.points
 
         conventions: list[Convention] = []
         for result in results:

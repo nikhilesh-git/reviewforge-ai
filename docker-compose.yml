@@ -85,6 +85,7 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-repo_conventions}
+      QDRANT_EMBEDDING_DIM: ${QDRANT_EMBEDDING_DIM:-384}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY}
       LANGFUSE_HOST: http://langfuse-server:3000
@@ -106,6 +107,32 @@ services:
       timeout: 15s
       retries: 3
       start_period: 60s
+
+  # Bridges Redis Streams (written by the gateway) to Celery queues.
+  # Without it, webhook events are stored in the stream but no review runs.
+  stream-consumer:
+    image: github-pr-reviewer-worker:latest
+    container_name: pr_reviewer_stream_consumer
+    restart: unless-stopped
+    command: ["python", "-m", "app.stream_consumer"]
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_STREAM_NAME: ${REDIS_STREAM_NAME:-pr:events}
+      REDIS_STREAM_CONSUMER_GROUP: ${REDIS_STREAM_CONSUMER_GROUP:-review-workers}
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      # WorkerSettings requires these even though the consumer never uses them
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    depends_on:
+      worker:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    networks:
+      - pr_reviewer_net
 
   reviewer:
     build:
@@ -161,7 +188,7 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-repo_conventions}
-      QDRANT_EMBEDDING_DIM: ${QDRANT_EMBEDDING_DIM:-1536}
+      QDRANT_EMBEDDING_DIM: ${QDRANT_EMBEDDING_DIM:-384}
       GITHUB_PAT: ${GITHUB_PAT:-}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:

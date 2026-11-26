@@ -219,11 +219,19 @@ class ReviewFinding(BaseModel):
 
         Two findings with the same fingerprint describe the same issue
         at the same location, regardless of which agent produced them.
+
+        ``agent_type`` and ``severity`` are deliberately NOT part of the key:
+        including them made cross-agent deduplication impossible (two agents
+        always differ in agent_type, and often disagree on severity).
+        The title is normalised (lowercase, alphanumerics only) so trivial
+        punctuation/case differences still match.
         """
         loc_str = ""
         if self.location:
             loc_str = f"{self.location.file_path}:{self.location.line_start}"
-        return f"{self.agent_type}:{self.severity}:{loc_str}:{self.title[:50]}"
+        norm_title = "".join(c for c in self.title.lower() if c.isalnum() or c == " ")
+        norm_title = " ".join(norm_title.split())[:50]
+        return f"{loc_str}:{norm_title}"
 
 
 class AgentResult(BaseModel):

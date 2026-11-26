@@ -14,7 +14,7 @@ COPY services/reviewer/pyproject.toml ./pyproject.toml
 COPY services/reviewer/app/ ./app/
 RUN pip install --no-cache-dir -e ".[dev]"
 USER appuser
-CMD ["celery", "-A", "app.celery_app", "worker", "--loglevel=debug", "--queues=review"]
+CMD ["celery", "-A", "app.celery_app", "worker", "--loglevel=debug", "--queues=publish"]
 
 FROM base AS production
 COPY shared/ /shared/
@@ -24,4 +24,4 @@ COPY services/reviewer/app/ ./app/
 RUN pip install --no-cache-dir -e .
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER appuser
-CMD ["celery", "-A", "app.celery_app", "worker", "--loglevel=info", "--queues=review"]
+CMD ["celery", "-A", "app.celery_app", "worker", "--loglevel=info", "--queues=publish"]

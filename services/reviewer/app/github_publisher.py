@@ -12,9 +12,8 @@ https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request
 
 from __future__ import annotations
 
-import logging
-
 import httpx
+import structlog
 from tenacity import (
     retry,
     retry_if_exception_type,
@@ -22,7 +21,10 @@ from tenacity import (
     wait_exponential,
 )
 
-logger = logging.getLogger(__name__)
+# structlog, not stdlib logging: the calls below pass key=value context,
+# which the stdlib Logger rejects with TypeError (crashing AFTER a successful
+# post, which triggered Celery retries and duplicate reviews).
+logger = structlog.get_logger(__name__)
 
 GITHUB_API_BASE = "https://api.github.com"
 
@@ -103,6 +105,18 @@ class GitHubPublisher:
 
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             response = await client.post(url, json=payload, headers=self._headers)
+
+            if response.status_code == 422 and event != "COMMENT":
+                # GitHub refuses APPROVE / REQUEST_CHANGES on a PR authored by
+                # the token owner. Retry as a plain COMMENT review so the
+                # inline comments are not lost.
+                logger.warning(
+                    "Review event rejected — retrying as COMMENT",
+                    event=event,
+                    response_body=response.text[:300],
+                )
+                payload["event"] = "COMMENT"
+                response = await client.post(url, json=payload, headers=self._headers)
 
             if response.status_code == 422:
                 # Often caused by line numbers that don't match the diff

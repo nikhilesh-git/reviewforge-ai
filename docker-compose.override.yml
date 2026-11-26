@@ -41,6 +41,12 @@ services:
       --queues=review,priority
       --hostname=worker@%h
 
+  stream-consumer:
+    image: github-pr-reviewer-worker:latest
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: DEBUG
+
   reviewer:
     build:
       target: development

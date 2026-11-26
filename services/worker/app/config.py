@@ -58,6 +58,7 @@ class WorkerSettings(BaseSettings):
     redis_url: str = Field(default="redis://localhost:6379/0")
     redis_stream_name: str = Field(default="pr:events")
     redis_stream_consumer_group: str = Field(default="review-workers")
+    redis_learn_consumer_group: str = Field(default="learn-workers")
     celery_broker_url: str = Field(default="redis://localhost:6379/1")
     celery_result_backend: str = Field(default="redis://localhost:6379/2")
 
@@ -99,7 +100,9 @@ class WorkerSettings(BaseSettings):
     qdrant_host: str = Field(default="localhost")
     qdrant_port: int = Field(default=6333)
     qdrant_collection_name: str = Field(default="repo_conventions")
-    qdrant_embedding_dim: int = Field(default=1536)
+    # Must match the embedding model: all-MiniLM-L6-v2 produces 384-dim vectors.
+    # (1536 was OpenAI's size; with it Qdrant rejects every vector.)
+    qdrant_embedding_dim: int = Field(default=384)
 
     # ─── Langfuse (LLM Observability) ─────────────────────────────────────────
     langfuse_secret_key: str | None = Field(default=None)

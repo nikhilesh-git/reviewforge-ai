@@ -140,8 +140,14 @@ class BaseReviewAgent(ABC):
         self._settings = settings
         self._llm = self._create_llm(settings.primary_model)
         self._fallback_llm = self._create_llm(settings.fallback_model)
-        self._structured_llm = self._llm.with_structured_output(LLMAgentOutput)
-        self._structured_fallback = self._fallback_llm.with_structured_output(LLMAgentOutput)
+        # include_raw=True also returns the raw AIMessage, which carries
+        # usage_metadata (token counts). Without it tokens_used was always 0.
+        self._structured_llm = self._llm.with_structured_output(
+            LLMAgentOutput, include_raw=True
+        )
+        self._structured_fallback = self._fallback_llm.with_structured_output(
+            LLMAgentOutput, include_raw=True
+        )
 
     def _create_llm(self, model: str) -> ChatOpenAI:
         """Create a LangChain ChatOpenAI client pointing at OpenRouter."""
@@ -217,7 +223,7 @@ class BaseReviewAgent(ABC):
 
         try:
             log.info("Starting agent review")
-            llm_output = await self._invoke_with_retry(pr_diff, conventions)
+            llm_output, tokens_used = await self._invoke_with_retry(pr_diff, conventions)
             model_used = self._settings.primary_model
 
             WORKER_LLM_REQUESTS_TOTAL.labels(
@@ -240,7 +246,9 @@ class BaseReviewAgent(ABC):
             ).inc()
 
             try:
-                llm_output = await self._invoke_fallback_with_retry(pr_diff, conventions)
+                llm_output, tokens_used = await self._invoke_fallback_with_retry(
+                    pr_diff, conventions
+                )
                 model_used = self._settings.fallback_model
                 WORKER_LLM_REQUESTS_TOTAL.labels(
                     agent_type=self.agent_type.value,
@@ -274,6 +282,10 @@ class BaseReviewAgent(ABC):
 
         # Convert LLM output to domain models
         findings = self._parse_findings(llm_output)
+
+        WORKER_LLM_TOKENS_TOTAL.labels(
+            agent_type=self.agent_type.value, model=model_used
+        ).inc(tokens_used)
 
         latency_ms = (time.perf_counter() - start_time) * 1000
 
@@ -314,16 +326,9 @@ class BaseReviewAgent(ABC):
         self,
         pr_diff: PRDiff,
         conventions: list[Convention],
-    ) -> LLMAgentOutput:
+    ) -> tuple[LLMAgentOutput, int]:
         """Invoke the primary LLM with retry logic."""
-        from langchain_core.messages import HumanMessage, SystemMessage
-
-        messages = [
-            SystemMessage(content=self._system_prompt),
-            HumanMessage(content=self._build_user_prompt(pr_diff, conventions)),
-        ]
-        result = await self._structured_llm.ainvoke(messages)
-        return result  # type: ignore[return-value]
+        return await self._invoke(self._structured_llm, pr_diff, conventions)
 
     @retry(
         retry=retry_if_exception_type(Exception),
@@ -335,16 +340,37 @@ class BaseReviewAgent(ABC):
         self,
         pr_diff: PRDiff,
         conventions: list[Convention],
-    ) -> LLMAgentOutput:
+    ) -> tuple[LLMAgentOutput, int]:
         """Invoke the fallback LLM with retry logic."""
+        return await self._invoke(self._structured_fallback, pr_diff, conventions)
+
+    async def _invoke(
+        self,
+        structured_llm: Any,
+        pr_diff: PRDiff,
+        conventions: list[Convention],
+    ) -> tuple[LLMAgentOutput, int]:
+        """Call a structured LLM and return (parsed output, total tokens).
+
+        Raises if the model's answer could not be parsed into the schema, so
+        that tenacity retries and the caller can fall back to the next model.
+        """
         from langchain_core.messages import HumanMessage, SystemMessage
 
         messages = [
             SystemMessage(content=self._system_prompt),
             HumanMessage(content=self._build_user_prompt(pr_diff, conventions)),
         ]
-        result = await self._structured_fallback.ainvoke(messages)
-        return result  # type: ignore[return-value]
+        result = await structured_llm.ainvoke(messages)
+
+        parsed = result.get("parsed")
+        if parsed is None:
+            error = result.get("parsing_error") or "model returned no structured output"
+            msg = f"Structured output parsing failed: {error}"
+            raise ValueError(msg)
+
+        usage = getattr(result.get("raw"), "usage_metadata", None) or {}
+        return parsed, int(usage.get("total_tokens", 0))
 
     def _parse_findings(self, output: LLMAgentOutput) -> list[ReviewFinding]:
         """Convert LLM output findings to domain model objects.

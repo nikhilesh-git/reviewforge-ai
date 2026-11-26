@@ -4,7 +4,7 @@ After the four agents run in parallel, their findings are merged into a single
 de-duplicated list. This module handles:
 
 1. **Fingerprint-based deduplication**: Two findings with the same fingerprint
-   (agent_type + severity + location + title) are considered duplicates.
+   (location + normalised title) are considered duplicates.
    When agents overlap, the finding with the highest confidence is kept.
 
 2. **Cross-agent deduplication**: The same issue found by multiple agents
@@ -55,8 +55,11 @@ def merge_findings(agent_results: list[AgentResult]) -> list[ReviewFinding]:
         if len(duplicates) == 1:
             merged.append(duplicates[0])
         else:
-            # Multiple agents found the same issue — keep the one with highest confidence
-            best = max(duplicates, key=lambda f: f.confidence)
+            # Multiple agents found the same issue — keep the most severe, then
+            # the most confident (agents may disagree on severity).
+            from shared.domain.enums import Severity as _Sev
+
+            best = max(duplicates, key=lambda f: (_Sev(f.severity).weight, f.confidence))
 
             # Enrich tags with cross-reference info (which agents also found this)
             cross_ref_agents = sorted(

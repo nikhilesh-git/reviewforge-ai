@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from celery import Celery
-from celery.signals import worker_ready
+from celery.signals import worker_process_init
 
 from .config import get_settings
 
@@ -49,9 +49,12 @@ def create_celery_app() -> Celery:
 celery_app = create_celery_app()
 
 
-@worker_ready.connect
-def on_worker_ready(sender: object, **kwargs: object) -> None:
-    """Initialize shared resources when a learner worker process starts."""
+@worker_process_init.connect
+def on_worker_process_init(**kwargs: object) -> None:
+    """Initialize per-process resources in each learner pool child."""
+    from shared.infrastructure.async_runner import reset_process_loop
+
+    reset_process_loop()
     from shared.infrastructure.logging import configure_logging
 
     settings = get_settings()

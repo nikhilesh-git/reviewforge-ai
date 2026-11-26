@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 
 from celery import Celery
-from celery.signals import worker_ready, worker_shutdown
+from celery.signals import worker_process_init, worker_process_shutdown
 
 from .config import get_settings
 
@@ -35,11 +34,11 @@ def create_celery_app() -> Celery:
         task_reject_on_worker_lost=True,
         task_routes={
             "app.tasks.post_review_comments": {
-                "queue": "review",
-                "routing_key": "review.post",
+                "queue": "publish",
+                "routing_key": "publish.post",
             },
         },
-        task_default_queue="review",
+        task_default_queue="publish",
         worker_prefetch_multiplier=2,
         task_soft_time_limit=120,
         task_time_limit=180,
@@ -52,9 +51,14 @@ def create_celery_app() -> Celery:
 celery_app = create_celery_app()
 
 
-@worker_ready.connect
-def on_worker_ready(sender: object, **kwargs: object) -> None:
-    """Initialize shared resources when a reviewer worker process starts."""
+@worker_process_init.connect
+def on_worker_process_init(**kwargs: object) -> None:
+    """Initialize shared resources in each pool child (where tasks run).
+
+    ``worker_ready`` only fires in the parent process, so it cannot be used
+    to set up per-process DB pools with the prefork pool.
+    """
+    from shared.infrastructure.async_runner import reset_process_loop
     from shared.infrastructure.database import init_database
     from shared.infrastructure.logging import configure_logging
 
@@ -64,18 +68,19 @@ def on_worker_ready(sender: object, **kwargs: object) -> None:
         json_output=settings.is_production,
         service_name="pr-review-reviewer",
     )
+    reset_process_loop()
     init_database(database_url=settings.database_url, echo=settings.debug)
     logger.info("Reviewer worker process ready")
 
 
-@worker_shutdown.connect
-def on_worker_shutdown(sender: object, **kwargs: object) -> None:
+@worker_process_shutdown.connect
+def on_worker_process_shutdown(**kwargs: object) -> None:
     """Close shared resources gracefully on worker shutdown."""
+    from shared.infrastructure.async_runner import run_async
     from shared.infrastructure.database import close_database
 
-    loop = asyncio.new_event_loop()
     try:
-        loop.run_until_complete(close_database())
-    finally:
-        loop.close()
+        run_async(close_database())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Error during reviewer shutdown: %s", exc)
     logger.info("Reviewer worker shutdown complete")

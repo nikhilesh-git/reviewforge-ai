@@ -18,7 +18,11 @@ from __future__ import annotations
 from shared.domain.enums import AgentType
 from shared.domain.models import ReviewFinding
 
+import re
+
 from .base import BaseReviewAgent, LLMAgentOutput
+
+_CWE_RE = re.compile(r"cwe[-_ ]?(\d+)", re.IGNORECASE)
 
 from typing import TYPE_CHECKING
 
@@ -160,24 +164,31 @@ Map each finding to its OWASP category in the tags field (e.g. "owasp:A03-inject
                     if key in tag_lower:
                         owasp_category = category
                         break
-                if tag_lower.startswith("cwe-"):
-                    cwe_id = tag.upper()
+                # Extract just "CWE-<digits>": tags like "cwe-89-sql-injection"
+                # used to become "CWE-89-SQL-INJECTION", fail ReviewFinding's
+                # ^CWE-\d+$ validation, and crash the whole review graph.
+                cwe_match = _CWE_RE.search(tag)
+                if cwe_match and cwe_id is None:
+                    cwe_id = f"CWE-{cwe_match.group(1)}"
 
             # Rebuild with enriched OWASP metadata
-            enriched.append(
-                ReviewFinding(
-                    id=finding.id,
-                    agent_type=finding.agent_type,
-                    severity=finding.severity,
-                    location=finding.location,
-                    title=finding.title,
-                    description=finding.description,
-                    suggestion=finding.suggestion,
-                    confidence=finding.confidence,
-                    tags=finding.tags,
-                    owasp_category=owasp_category,
-                    cwe_id=cwe_id,
+            try:
+                enriched.append(
+                    ReviewFinding(
+                        id=finding.id,
+                        agent_type=finding.agent_type,
+                        severity=finding.severity,
+                        location=finding.location,
+                        title=finding.title,
+                        description=finding.description,
+                        suggestion=finding.suggestion,
+                        confidence=finding.confidence,
+                        tags=finding.tags,
+                        owasp_category=owasp_category,
+                        cwe_id=cwe_id,
+                    )
                 )
-            )
+            except ValueError:
+                enriched.append(finding)  # keep the un-enriched finding
 
         return enriched
